@@ -1,0 +1,354 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// AUTH & USERS
+// ============================================
+
+model User {
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
+  emailVerified   DateTime?
+  image           String?
+  hashedPassword  String?
+  role            UserRole  @default(MEMBER)
+  mfaEnabled      Boolean   @default(false)
+  mfaSecret       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  accounts        Account[]
+  sessions        Session[]
+  gmailConnection GmailConnection?
+  sentEmails      CampaignEmail[]   @relation("SentBy")
+  createdLeads    Lead[]            @relation("CreatedBy")
+  createdCampaigns Campaign[]       @relation("CampaignCreatedBy")
+  contentPosts    ContentPost[]     @relation("AuthoredBy")
+  activityLogs    ActivityLog[]
+  connectors      Connector[]       @relation("ConnectorConnectedBy")
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ============================================
+// GMAIL INTEGRATION
+// ============================================
+
+model GmailConnection {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  email        String
+  accessToken  String   @db.Text
+  refreshToken String   @db.Text
+  expiresAt    DateTime
+  scopes       String[]
+  connectedAt  DateTime @default(now())
+  lastSyncAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("gmail_connections")
+}
+
+// ============================================
+// LEADS
+// ============================================
+
+model Lead {
+  id            String      @id @default(cuid())
+  email         String
+  firstName     String?
+  lastName      String?
+  company       String?
+  title         String?
+  linkedinUrl   String?
+  phone         String?
+  source        LeadSource  @default(MANUAL)
+  qualityScore  Int?        @db.SmallInt // 1-100
+  qualityNotes  String?
+  status        LeadStatus  @default(NEW)
+  hubspotId     String?     @unique
+  createdById   String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  createdBy      User?           @relation("CreatedBy", fields: [createdById], references: [id])
+  campaignEmails CampaignEmail[]
+  tags           LeadTag[]
+
+  @@unique([email, company])
+  @@index([email])
+  @@index([company])
+  @@index([status])
+  @@index([qualityScore])
+  @@map("leads")
+}
+
+enum LeadSource {
+  SALES_NAV
+  LINKEDIN
+  MANUAL
+  IMPORT
+  HUBSPOT
+  WEBSITE
+  REFERRAL
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  REPLIED
+  INTERESTED
+  BOOKED
+  NOT_INTERESTED
+  BOUNCED
+  DO_NOT_CONTACT
+}
+
+model Tag {
+  id    String    @id @default(cuid())
+  name  String    @unique
+  color String    @default("#6366f1")
+  leads LeadTag[]
+
+  @@map("tags")
+}
+
+model LeadTag {
+  leadId String
+  tagId  String
+  lead   Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([leadId, tagId])
+  @@map("lead_tags")
+}
+
+// ============================================
+// CAMPAIGNS & EMAILS
+// ============================================
+
+model Campaign {
+  id          String         @id @default(cuid())
+  name        String
+  description String?
+  status      CampaignStatus @default(DRAFT)
+  createdById String
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  createdBy User              @relation("CampaignCreatedBy", fields: [createdById], references: [id])
+  sequences EmailSequence[]
+  emails    CampaignEmail[]
+
+  @@index([status])
+  @@map("campaigns")
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+model EmailSequence {
+  id              String @id @default(cuid())
+  campaignId      String
+  stepNumber      Int
+  subjectTemplate String
+  bodyTemplate    String @db.Text
+  delayDays       Int    @default(0)
+
+  campaign Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  emails   CampaignEmail[]
+
+  @@unique([campaignId, stepNumber])
+  @@map("email_sequences")
+}
+
+model CampaignEmail {
+  id           String      @id @default(cuid())
+  campaignId   String
+  sequenceId   String?
+  leadId       String
+  senderId     String
+  subject      String
+  body         String      @db.Text
+  status       EmailStatus @default(DRAFT)
+  messageId    String?     @unique // Gmail message ID for tracking
+  threadId     String?     // Gmail thread ID
+  scheduledAt  DateTime?
+  sentAt       DateTime?
+  deliveredAt  DateTime?
+  openedAt     DateTime?
+  repliedAt    DateTime?
+  bouncedAt    DateTime?
+  bounceReason String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  campaign Campaign       @relation(fields: [campaignId], references: [id])
+  sequence EmailSequence? @relation(fields: [sequenceId], references: [id])
+  lead     Lead           @relation(fields: [leadId], references: [id])
+  sender   User           @relation("SentBy", fields: [senderId], references: [id])
+
+  @@index([campaignId])
+  @@index([senderId])
+  @@index([leadId])
+  @@index([status])
+  @@index([sentAt])
+  @@map("campaign_emails")
+}
+
+enum EmailStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  SENT
+  DELIVERED
+  OPENED
+  REPLIED
+  BOUNCED
+  FAILED
+}
+
+// ============================================
+// CONTENT MANAGEMENT
+// ============================================
+
+model ContentPost {
+  id          String        @id @default(cuid())
+  type        ContentType
+  title       String
+  body        String        @db.Text
+  status      ContentStatus @default(DRAFT)
+  authorId    String
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  author User @relation("AuthoredBy", fields: [authorId], references: [id])
+
+  @@index([type])
+  @@index([status])
+  @@map("content_posts")
+}
+
+enum ContentType {
+  BLOG_POST
+  COMPANY_UPDATE
+  MEETING_ATTEMPT
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ConnectorStatus {
+  CONNECTED
+  DISCONNECTED
+  ERROR
+  WARMING
+}
+
+// ============================================
+// ACTIVITY LOG (Audit Trail)
+// ============================================
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("activity_logs")
+}
+
+// ============================================
+// CONNECTORS (Tool & MCP Integrations)
+// ============================================
+
+model Connector {
+  id            String          @id @default(cuid())
+  connectorType String          @unique // gmail, hubspot, claude, instantly, etc.
+  status        ConnectorStatus @default(DISCONNECTED)
+  apiKey        String?         @db.Text // encrypted API key or token
+  config        Json?           // extra config (MCP transport, endpoints, etc.)
+  account       String?         // display label (e.g. email, portal ID)
+  errorMessage  String?
+  connectedById String
+  connectedAt   DateTime?
+  lastSyncAt    DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  connectedBy User @relation("ConnectorConnectedBy", fields: [connectedById], references: [id])
+
+  @@index([connectorType])
+  @@index([status])
+  @@map("connectors")
+}

@@ -1,26 +1,68 @@
 @import "tailwindcss";
 
+/*
+ * Codec Pro Font — uncomment these @font-face rules once you drop
+ * the .woff2 files into public/fonts/
+ *
+ * @font-face { font-family: "Codec Pro"; src: url("/fonts/CodecPro-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+ * @font-face { font-family: "Codec Pro"; src: url("/fonts/CodecPro-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+ * @font-face { font-family: "Codec Pro"; src: url("/fonts/CodecPro-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+ * @font-face { font-family: "Codec Pro"; src: url("/fonts/CodecPro-ExtraBold.woff2") format("woff2"); font-weight: 800; font-style: normal; font-display: swap; }
+ */
+
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #000000;
+  --sidebar-bg: #000000;
+  --sidebar-text: #ffffff;
+  --sidebar-active: #c1ff72;
+  --accent: #c1ff72;
+  --accent-light: #d4ff9e;
+  --accent-on: #000000; /* text color ON accent backgrounds */
+  --success: #c1ff72;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --muted: #6b7280;
+  --card-bg: #ffffff;
+  --border: #e5e5e5;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --color-sidebar-bg: var(--sidebar-bg);
+  --color-sidebar-text: var(--sidebar-text);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-accent: var(--accent);
+  --color-accent-light: var(--accent-light);
+  --color-accent-on: var(--accent-on);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-muted: var(--muted);
+  --color-card-bg: var(--card-bg);
+  --color-border: var(--border);
+  --font-sans: "Codec Pro", var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Codec Pro", var(--font-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d4d4d4;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a3a3a3;
 }
