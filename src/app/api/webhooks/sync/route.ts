@@ -16,11 +16,21 @@ const syncWebhookSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  // Verify webhook authenticity via secret token
+  const webhookSecret = process.env.SYNC_WEBHOOK_SECRET;
+  if (webhookSecret) {
+    const authHeader = request.headers.get("x-webhook-secret") ||
+      request.nextUrl.searchParams.get("secret");
+    if (authHeader !== webhookSecret) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+  }
+
   try {
     const body = await request.json();
     const data = syncWebhookSchema.parse(body);
 
-    // Verify by checking the job ID exists in DB
+    // Verify job ID exists in DB
     const video = await prisma.leadVideo.findFirst({
       where: { syncJobId: data.id },
     });

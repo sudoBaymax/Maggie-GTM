@@ -30,6 +30,13 @@ export async function PATCH(
       );
     }
 
+    if (video.status !== "NEEDS_REVIEW") {
+      return NextResponse.json(
+        { error: `Cannot review a video with status "${video.status}"` },
+        { status: 400 }
+      );
+    }
+
     const newStatus = data.action === "approve" ? "APPROVED" : "REJECTED";
 
     const updatedVideo = await prisma.leadVideo.update({

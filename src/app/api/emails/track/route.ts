@@ -1,12 +1,23 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/authorize";
 import { prisma } from "@/lib/prisma";
 import { getGmailClient, ensureMaggieLabel } from "@/lib/gmail";
 
 /**
  * POST /api/emails/track — Check for replies and bounces on sent campaign emails
- * Called by a cron job or manually by admin
+ * Admin only, or called by cron with CRON_SECRET header
  */
-export async function POST() {
+export async function POST(request: NextRequest) {
+  // Allow cron access via secret, otherwise require admin
+  const cronSecret = process.env.CRON_SECRET;
+  const authHeader = request.headers.get("authorization");
+  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+    // Cron access granted
+  } else {
+    const { error } = await requireAdmin();
+    if (error) return error;
+  }
+
   try {
     // Get all users with Gmail connected
     const gmailUsers = await prisma.gmailConnection.findMany({

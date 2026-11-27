@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Shield } from "lucide-react";
 
@@ -58,10 +58,10 @@ export default function MfaSetupPage() {
     }
   };
 
-  // Auto-init on mount
-  if (!qrCode && !loading && !error) {
+  useEffect(() => {
     initMfa();
-  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-black px-4">

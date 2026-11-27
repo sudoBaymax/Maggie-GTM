@@ -77,7 +77,8 @@ export async function GET(request: NextRequest) {
   response.cookies.set(`oauth_state_${type}`, state, {
     httpOnly: true,
     sameSite: "lax",
-    maxAge: 600, // 10 minutes
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 600,
     path: "/",
   });
 
