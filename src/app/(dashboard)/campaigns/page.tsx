@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   Megaphone,
   Plus,
@@ -164,10 +165,13 @@ export default function CampaignsPage() {
             Create and manage outreach campaigns
           </p>
         </div>
-        <button className="inline-flex items-center gap-1.5 bg-[#c1ff72] text-black text-[13px] font-medium rounded-md px-3 py-1.5 hover:bg-[#b3f264] transition-colors">
+        <Link
+          href="/campaigns/launch"
+          className="inline-flex items-center gap-1.5 bg-black text-white text-[13px] font-medium rounded-md px-3 py-1.5 hover:bg-gray-900 transition-colors"
+        >
           <Plus className="w-3.5 h-3.5" />
-          New Campaign
-        </button>
+          Launch Campaign
+        </Link>
       </div>
 
       {/* Filter Tabs + Search */}
