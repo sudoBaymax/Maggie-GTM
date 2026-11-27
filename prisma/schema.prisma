@@ -33,6 +33,8 @@ model User {
   contentPosts    ContentPost[]     @relation("AuthoredBy")
   activityLogs    ActivityLog[]
   connectors      Connector[]       @relation("ConnectorConnectedBy")
+  videoTemplates  VideoTemplate[]   @relation("TemplateUploadedBy")
+  leadVideos      LeadVideo[]       @relation("VideoGeneratedFor")
 
   @@map("users")
 }
@@ -127,6 +129,8 @@ model Lead {
   createdBy      User?           @relation("CreatedBy", fields: [createdById], references: [id])
   campaignEmails CampaignEmail[]
   tags           LeadTag[]
+  videos         LeadVideo[]
+  linkedinTouches LinkedInTouch[]
 
   @@unique([email, company])
   @@index([email])
@@ -351,4 +355,118 @@ model Connector {
   @@index([connectorType])
   @@index([status])
   @@map("connectors")
+}
+
+// ============================================
+// VIDEO PIPELINE
+// ============================================
+
+model VideoTemplate {
+  id            String   @id @default(cuid())
+  name          String   // e.g. "LLM pitch v1", "Video/Image pitch"
+  industry      String?  // LLM, video, image, voice, general
+  fileUrl       String   // Supabase storage URL of the base recording
+  durationMs    Int      // total duration in milliseconds
+  nameStartMs   Int      // when the placeholder name starts (e.g. "Jerry" at 950ms)
+  nameEndMs     Int      // when the placeholder name ends (e.g. 1340ms)
+  companyStartMs Int     // when the placeholder company starts (e.g. "Magni" at 2530ms)
+  companyEndMs  Int      // when the placeholder company ends (e.g. 3020ms)
+  transcript    String?  @db.Text // full transcript with word-level timestamps (JSON)
+  uploadedById  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  uploadedBy User        @relation("TemplateUploadedBy", fields: [uploadedById], references: [id])
+  videos     LeadVideo[]
+
+  @@map("video_templates")
+}
+
+model LeadVideo {
+  id              String       @id @default(cuid())
+  templateId      String
+  leadId          String
+  status          VideoStatus  @default(QUEUED)
+  nameAudioUrl    String?      // ElevenLabs-generated name audio
+  companyAudioUrl String?      // ElevenLabs-generated company audio
+  syncJobId       String?      // Sync API job ID
+  outputUrl       String?      // final video URL in Supabase storage
+  sttCheckPassed  Boolean?     // speech-to-text verification result
+  sttCheckResult  String?      // what STT heard (for debugging)
+  errorMessage    String?
+  generatedForId  String       // the user who triggered the generation
+  reviewedAt      DateTime?
+  sentAt          DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  template    VideoTemplate @relation(fields: [templateId], references: [id])
+  lead        Lead          @relation(fields: [leadId], references: [id])
+  generatedFor User         @relation("VideoGeneratedFor", fields: [generatedForId], references: [id])
+
+  @@index([status])
+  @@index([leadId])
+  @@index([templateId])
+  @@map("lead_videos")
+}
+
+enum VideoStatus {
+  QUEUED
+  GENERATING_AUDIO
+  SWAPPING_AUDIO
+  LIP_SYNCING
+  CHECKING
+  NEEDS_REVIEW
+  APPROVED
+  REJECTED
+  SENDING
+  SENT
+  FAILED
+}
+
+// ============================================
+// LINKEDIN TRACKING
+// ============================================
+
+model LinkedInTouch {
+  id              String          @id @default(cuid())
+  leadId          String
+  type            LinkedInAction
+  aimfoxId        String?         // Aimfox's internal ID for the action
+  videoId         String?         // if a video was sent with this touch
+  sentAt          DateTime?
+  acceptedAt      DateTime?
+  repliedAt       DateTime?
+  replyText       String?         @db.Text
+  metadata        Json?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  lead Lead @relation(fields: [leadId], references: [id])
+
+  @@index([leadId])
+  @@index([type])
+  @@map("linkedin_touches")
+}
+
+enum LinkedInAction {
+  CONNECTION_REQUEST
+  VIDEO_SENT
+  MESSAGE_SENT
+  REPLY_RECEIVED
+  GROUP_CHAT_CREATED
+}
+
+// ============================================
+// EMAIL SEND LIMITS
+// ============================================
+
+model SendLimit {
+  id          String @id @default(cuid())
+  domain      String @unique // e.g. "magnihq.com"
+  dailyLimit  Int    @default(30)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("send_limits")
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/authorize";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/gmail";
+import { checkSendLimit } from "@/lib/send-limits";
 import { z } from "zod";
 
 const executeSchema = z.object({
@@ -162,6 +163,21 @@ export async function POST(request: NextRequest) {
 
     for (const assignment of assignments) {
       try {
+        // Check send limit before sending
+        const limitCheck = await checkSendLimit(
+          assignment.sender.userId,
+          assignment.sender.email
+        );
+        if (!limitCheck.allowed) {
+          results.push({
+            leadEmail: assignment.lead.email,
+            senderEmail: assignment.sender.email,
+            status: "failed" as const,
+            error: `Daily send limit reached (${limitCheck.limit}/day)`,
+          });
+          continue;
+        }
+
         const { messageId, threadId } = await sendEmail(
           assignment.sender.userId,
           assignment.lead.email,

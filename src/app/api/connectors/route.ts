@@ -188,6 +188,10 @@ async function validateConnection(
       return validateCalCom(apiKey);
     case "nooks":
       return validateNooks(apiKey);
+    case "sync":
+      return validateSync(apiKey);
+    case "elevenlabs":
+      return validateElevenLabs(apiKey);
     case "linkedin-sales-nav":
     case "aimfox":
       // These don't have public APIs — store config/cookie for now
@@ -290,6 +294,33 @@ async function validateNooks(apiKey?: string) {
   // Nooks doesn't have a standard public API validation endpoint
   // Store the key and mark as connected
   return { success: true, account: "Nooks Dialer" };
+}
+
+async function validateSync(apiKey?: string) {
+  if (!apiKey) return { success: false, error: "API key is required" };
+  try {
+    const res = await fetch("https://api.sync.so/v2/status", {
+      headers: { "x-api-key": apiKey },
+    });
+    if (res.status === 401) return { success: false, error: "Invalid Sync API key" };
+    return { success: true, account: "Sync.so" };
+  } catch {
+    return { success: false, error: "Could not reach Sync API" };
+  }
+}
+
+async function validateElevenLabs(apiKey?: string) {
+  if (!apiKey) return { success: false, error: "API key is required" };
+  try {
+    const res = await fetch("https://api.elevenlabs.io/v1/user", {
+      headers: { "xi-api-key": apiKey },
+    });
+    if (!res.ok) return { success: false, error: "Invalid ElevenLabs API key" };
+    const data = await res.json();
+    return { success: true, account: data.subscription?.tier || "Connected" };
+  } catch {
+    return { success: false, error: "Could not reach ElevenLabs API" };
+  }
 }
 
 function validateMcp(config?: Record<string, unknown>) {
