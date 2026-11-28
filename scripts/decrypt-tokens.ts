@@ -15,6 +15,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { decrypt, isEncrypted, type CryptoContext } from "../src/lib/crypto";
+import { guardProdExecution } from "./guard";
 
 interface FieldSpec {
   model: string;
@@ -37,6 +38,8 @@ const FIELDS: FieldSpec[] = [
 ];
 
 export async function main() {
+  guardProdExecution("decrypt-tokens");
+
   if (!process.env.ENCRYPTION_KEY) {
     console.error("ENCRYPTION_KEY is not set. Cannot decrypt without the key.");
     process.exit(1);

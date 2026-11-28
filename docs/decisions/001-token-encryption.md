@@ -54,7 +54,7 @@ The oauthToken column must exist before the new code runs, and the code must be 
   ```
   read -s DB_URL
   read -s ENC_KEY
-  DATABASE_URL="$DB_URL" DIRECT_URL="$DB_URL" ENCRYPTION_KEY="$ENC_KEY" npx tsx scripts/encrypt-tokens.ts
+  CONFIRM_PROD=1 DATABASE_URL="$DB_URL" DIRECT_URL="$DB_URL" ENCRYPTION_KEY="$ENC_KEY" npx tsx scripts/encrypt-tokens.ts
   unset DB_URL ENC_KEY
   ```
 
