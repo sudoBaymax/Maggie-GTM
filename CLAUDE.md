@@ -564,3 +564,23 @@ Work in this order, one PR per item, using the full workflow. Each item states w
 - **PR:** link (not merged).
 
 If anything went wrong during the task (a failed command, a mistake you corrected, a rule you nearly broke), say so plainly. Honest reporting is part of the job.
+
+---
+
+## 19. Multi-agent work (integration plan)
+
+When work follows `docs/integration-plan.md`, the procedure is `docs/agent-runbook.md` and the
+roles are defined in `.claude/agents/`. This section says how hard rules 1 and 7 apply.
+It does not loosen any other rule.
+
+- **Orchestrator:** the main Claude Code session. It is the lead agent: it reviews every line a
+  sub-agent produced, runs the checks, commits on `feat/*`/`fix/*`/`chore/*` branches, pushes
+  them and opens PRs. It never merges.
+- **Builder and verifier sub-agents:** never commit, push, comment, label or merge (rule 7).
+  They leave changes uncommitted in their own worktree and report.
+- **Merger sub-agent:** the only exception to rule 7, and only for `gh pr merge`. It may merge a
+  PR only when CI is green, the `verifier-pass` label is current, and a human added the
+  `human-approved` label. It writes no code and never pushes to `master` directly.
+- **Human approval (rule 1):** because agents push as Joseph and GitHub won't let him approve
+  his own PRs, the `human-approved` label added by Joseph or Jerry is the human sign-off.
+  Agents never add that label.
