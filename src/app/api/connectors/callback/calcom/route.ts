@@ -53,8 +53,8 @@ export async function GET(request: NextRequest) {
       where: { connectorType: "cal-com" },
       update: {
         apiKey: tokens.access_token,
+        oauthToken: tokens.refresh_token,
         config: {
-          refreshToken: tokens.refresh_token,
           expiresIn: tokens.expires_in,
         },
         status: "CONNECTED",
@@ -67,8 +67,8 @@ export async function GET(request: NextRequest) {
       create: {
         connectorType: "cal-com",
         apiKey: tokens.access_token,
+        oauthToken: tokens.refresh_token,
         config: {
-          refreshToken: tokens.refresh_token,
           expiresIn: tokens.expires_in,
         },
         status: "CONNECTED",

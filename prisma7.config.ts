@@ -1,9 +1,8 @@
 import "dotenv/config";
 import { defineConfig } from "prisma/config";
+import { DEV_PROJECT_REF } from "./src/lib/constants";
 
 // --- Database safety guard ---
-// Only this project ref can run without restrictions.
-const DEV_PROJECT_REF = "qpzqmoshtcupzptbcnno";
 
 // Commands that never connect to the database — always allowed regardless of ref.
 const NON_DB_COMMANDS = ["generate", "validate", "format", "version"];

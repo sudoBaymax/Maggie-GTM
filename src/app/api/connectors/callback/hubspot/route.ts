@@ -55,8 +55,8 @@ export async function GET(request: NextRequest) {
       where: { connectorType: "hubspot" },
       update: {
         apiKey: tokens.access_token,
+        oauthToken: tokens.refresh_token,
         config: {
-          refreshToken: tokens.refresh_token,
           expiresIn: tokens.expires_in,
           tokenType: tokens.token_type,
         },
@@ -70,8 +70,8 @@ export async function GET(request: NextRequest) {
       create: {
         connectorType: "hubspot",
         apiKey: tokens.access_token,
+        oauthToken: tokens.refresh_token,
         config: {
-          refreshToken: tokens.refresh_token,
           expiresIn: tokens.expires_in,
           tokenType: tokens.token_type,
         },

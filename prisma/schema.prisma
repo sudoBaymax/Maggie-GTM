@@ -341,7 +341,8 @@ model Connector {
   connectorType String          @unique // gmail, hubspot, claude, instantly, etc.
   status        ConnectorStatus @default(DISCONNECTED)
   apiKey        String?         @db.Text // encrypted API key or token
-  config        Json?           // extra config (MCP transport, endpoints, etc.)
+  oauthToken    String?         @db.Text // encrypted OAuth refresh token (moved out of config)
+  config        Json?           // non-secret config only (transport, endpoints, expiry)
   account       String?         // display label (e.g. email, portal ID)
   errorMessage  String?
   connectedById String
