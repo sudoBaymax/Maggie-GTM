@@ -1,0 +1,6 @@
+[allowlist]
+paths = [
+  '''\.next/''',
+  '''src/generated/''',
+  '''node_modules/''',
+]
