@@ -36,13 +36,13 @@ const FIELDS: FieldSpec[] = [
   { model: "connector", table: "connectors", column: "oauthToken", field: "oauthToken", ownerField: "connectorType", idField: "id" },
 ];
 
-async function main() {
+export async function main() {
   if (!process.env.ENCRYPTION_KEY) {
     console.error("ENCRYPTION_KEY is not set. Cannot decrypt without the key.");
     process.exit(1);
   }
 
-  const adapter = new PrismaPg({ connectionString: process.env.DIRECT_URL || process.env.DATABASE_URL! });
+  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
   const prisma = new PrismaClient({ adapter });
 
   let totalDecrypted = 0;
@@ -95,7 +95,9 @@ async function main() {
   await prisma.$disconnect();
 }
 
-main().catch((err) => {
-  console.error("Rollback failed:", err.message);
-  process.exit(1);
-});
+if (process.argv[1]?.endsWith("decrypt-tokens.ts")) {
+  main().catch((err) => {
+    console.error("Rollback failed:", err.message);
+    process.exit(1);
+  });
+}

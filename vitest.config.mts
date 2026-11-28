@@ -11,6 +11,7 @@ export default defineConfig({
   test: {
     globals: true,
     testTimeout: 30000,
+    fileParallelism: false, // DB tests must not run in parallel
   },
   resolve: {
     alias: {

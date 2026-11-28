@@ -38,13 +38,13 @@ const FIELDS: FieldSpec[] = [
   { model: "connector", table: "connectors", column: "oauthToken", field: "oauthToken", ownerField: "connectorType", idField: "id" },
 ];
 
-async function main() {
+export async function main() {
   if (!process.env.ENCRYPTION_KEY) {
     console.error("ENCRYPTION_KEY is not set. Aborting.");
     process.exit(1);
   }
 
-  const adapter = new PrismaPg({ connectionString: process.env.DIRECT_URL || process.env.DATABASE_URL! });
+  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
   const prisma = new PrismaClient({ adapter });
 
   // Phase 0: Move config.refreshToken → oauthToken for existing connectors
@@ -120,8 +120,10 @@ async function main() {
   await prisma.$disconnect();
 }
 
-main().catch((err) => {
-  // Never log secrets in errors
-  console.error("Migration failed:", err.message);
-  process.exit(1);
-});
+// Auto-run when executed directly (not imported)
+if (process.argv[1]?.endsWith("encrypt-tokens.ts")) {
+  main().catch((err) => {
+    console.error("Migration failed:", err.message);
+    process.exit(1);
+  });
+}

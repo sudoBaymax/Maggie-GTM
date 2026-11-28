@@ -1,17 +1,35 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { isEncrypted, encrypt, type CryptoContext } from "@/lib/crypto";
-import { assertDevDatabase, setTestEncryptionKey, TEST_PREFIX } from "./helpers";
+import { isEncrypted } from "@/lib/crypto";
+import { assertDevDatabase, setTestEncryptionKey } from "./helpers";
+
+// Use a UNIQUE prefix so other test files' cleanup can't interfere
+const SCRIPT_PREFIX = "test_script_";
+import { Pool } from "pg";
+import { execSync } from "child_process";
 
 /**
- * Tests for the encrypt-tokens and decrypt-tokens scripts.
- * These simulate the actual migration by running the same logic
- * that the scripts use, against the dev database.
+ * Tests that run the REAL encrypt-tokens and decrypt-tokens scripts
+ * as subprocesses against the dev database.
  */
 
 let prisma: PrismaClient;
 let testUserId: string;
+
+function runScript(name: string) {
+  execSync(`npx tsx scripts/${name}.ts`, {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      DATABASE_URL: process.env.DATABASE_URL!,
+      DIRECT_URL: process.env.DATABASE_URL!, // Use same connection for consistency
+      ENCRYPTION_KEY: process.env.ENCRYPTION_KEY!,
+    },
+    stdio: "pipe",
+    timeout: 30000,
+  });
+}
 
 beforeAll(async () => {
   assertDevDatabase();
@@ -20,170 +38,138 @@ beforeAll(async () => {
   const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
   prisma = new PrismaClient({ adapter });
 
-  // Create test user
-  testUserId = `${TEST_PREFIX}scripts_${Date.now()}`;
+  testUserId = `${SCRIPT_PREFIX}scripts_${Date.now()}`;
   await prisma.user.create({
     data: {
       id: testUserId,
-      name: `${TEST_PREFIX}Script Test User`,
-      email: `${TEST_PREFIX}scripts_${Date.now()}@magnihq.com`,
+      name: `${SCRIPT_PREFIX}Script Test User`,
+      email: `${SCRIPT_PREFIX}scripts_${Date.now()}@magnihq.com`,
     },
   });
-});
 
-afterAll(async () => {
-  await prisma.connector.deleteMany({
-    where: { connectorType: { startsWith: TEST_PREFIX } },
+  // Create plaintext rows for the encrypt script to find
+  await prisma.gmailConnection.create({
+    data: {
+      userId: testUserId,
+      email: `${SCRIPT_PREFIX}scripts@magnihq.com`,
+      accessToken: "plain-access-token-for-script",
+      refreshToken: "plain-refresh-token-for-script",
+      expiresAt: new Date(Date.now() + 3600000),
+      scopes: ["gmail.send"],
+    },
   });
-  await prisma.gmailConnection.deleteMany({
-    where: { userId: testUserId },
+
+  // Create a connector with refreshToken inside config (pre-migration shape)
+  await prisma.connector.create({
+    data: {
+      connectorType: `${SCRIPT_PREFIX}hubspot_migrate`,
+      apiKey: "plain-hubspot-api-key",
+      config: {
+        refreshToken: "oauth-refresh-in-config",
+        expiresIn: 3600,
+        tokenType: "Bearer",
+      },
+      status: "CONNECTED",
+      connectedById: testUserId,
+      connectedAt: new Date(),
+    },
   });
-  await prisma.account.deleteMany({
-    where: { userId: testUserId },
-  });
-  await prisma.user.deleteMany({
-    where: { id: { startsWith: `${TEST_PREFIX}scripts` } },
-  });
+
+  // Disconnect so the scripts' connections see committed data
   await prisma.$disconnect();
 });
 
-describe("encrypt-tokens script logic", () => {
-  it("encrypts plaintext rows and skips already-encrypted rows", async () => {
-    // Create plaintext rows
-    await prisma.gmailConnection.create({
-      data: {
-        userId: testUserId,
-        email: `${TEST_PREFIX}scripts@magnihq.com`,
-        accessToken: "plain-access-token",
-        refreshToken: "plain-refresh-token",
-        expiresAt: new Date(Date.now() + 3600000),
-        scopes: ["gmail.send"],
-      },
-    });
+afterAll(async () => {
+  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
+  const cleanup = new PrismaClient({ adapter });
 
-    // Simulate the encrypt script: find plaintext, encrypt
-    const connections = await prisma.gmailConnection.findMany({
-      select: { id: true, userId: true, accessToken: true, refreshToken: true },
-    });
+  await cleanup.connector.deleteMany({
+    where: { connectorType: { startsWith: SCRIPT_PREFIX } },
+  });
+  await cleanup.gmailConnection.deleteMany({
+    where: { userId: testUserId },
+  });
+  await cleanup.user.deleteMany({
+    where: { id: { startsWith: `${SCRIPT_PREFIX}scripts` } },
+  });
+  await cleanup.$disconnect();
+});
 
-    for (const conn of connections) {
-      if (conn.accessToken && !isEncrypted(conn.accessToken)) {
-        const ctx: CryptoContext = {
-          table: "gmail_connections",
-          column: "accessToken",
-          ownerId: conn.userId,
-        };
-        await prisma.gmailConnection.update({
-          where: { id: conn.id },
-          data: { accessToken: encrypt(conn.accessToken, ctx) },
-        });
-      }
-      if (conn.refreshToken && !isEncrypted(conn.refreshToken)) {
-        const ctx: CryptoContext = {
-          table: "gmail_connections",
-          column: "refreshToken",
-          ownerId: conn.userId,
-        };
-        await prisma.gmailConnection.update({
-          where: { id: conn.id },
-          data: { refreshToken: encrypt(conn.refreshToken, ctx) },
-        });
-      }
-    }
-
-    // Verify: raw values should be encrypted
-    const raw = await prisma.gmailConnection.findUnique({
-      where: { userId: testUserId },
-    });
-    expect(isEncrypted(raw!.accessToken)).toBe(true);
-    expect(isEncrypted(raw!.refreshToken)).toBe(true);
-
-    // Run again: should skip already-encrypted rows (idempotent)
-    const before = raw!.accessToken;
-    const connections2 = await prisma.gmailConnection.findMany({
-      select: { id: true, userId: true, accessToken: true },
-    });
-    for (const conn of connections2) {
-      if (conn.accessToken && !isEncrypted(conn.accessToken)) {
-        // This should NOT execute for our row
-        throw new Error("Should have been skipped");
-      }
-    }
-    const after = await prisma.gmailConnection.findUnique({
-      where: { userId: testUserId },
-    });
-    // Ciphertext unchanged
-    expect(after!.accessToken).toBe(before);
+describe("encrypt-tokens.ts (real script)", () => {
+  it("encrypts plaintext, skips already-encrypted, and moves config.refreshToken", () => {
+    runScript("encrypt-tokens");
   });
 
-  it("moves config.refreshToken → oauthToken", async () => {
-    // Create a connector with refreshToken inside config
-    await prisma.connector.create({
-      data: {
-        connectorType: `${TEST_PREFIX}hubspot_migrate`,
-        apiKey: "plain-api-key",
-        config: {
-          refreshToken: "oauth-refresh-token-in-config",
-          expiresIn: 3600,
-          tokenType: "Bearer",
-        },
-        status: "CONNECTED",
-        connectedById: testUserId,
-        connectedAt: new Date(),
-      },
-    });
+  it("produced encrypted values in the database", async () => {
+    const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
+    const check = new PrismaClient({ adapter });
 
-    // Simulate Phase 0 of the encrypt script
-    const connectors = await prisma.connector.findMany({
-      select: { id: true, connectorType: true, oauthToken: true, config: true },
+    const gc = await check.gmailConnection.findUnique({
+      where: { userId: testUserId },
     });
+    expect(gc).not.toBeNull();
+    expect(isEncrypted(gc!.accessToken)).toBe(true);
+    expect(isEncrypted(gc!.refreshToken)).toBe(true);
 
-    for (const conn of connectors) {
-      const cfg = conn.config as Record<string, unknown> | null;
-      if (cfg?.refreshToken && !conn.oauthToken) {
-        const { refreshToken, ...rest } = cfg;
-        await prisma.connector.update({
-          where: { id: conn.id },
-          data: {
-            oauthToken: refreshToken as string,
-            config: rest as Record<string, string>,
-          },
-        });
-      }
-    }
-
-    // Verify: oauthToken has the value, config doesn't
-    const result = await prisma.connector.findUnique({
-      where: { connectorType: `${TEST_PREFIX}hubspot_migrate` },
+    const conn = await check.connector.findUnique({
+      where: { connectorType: `${SCRIPT_PREFIX}hubspot_migrate` },
     });
-    expect(result!.oauthToken).toBe("oauth-refresh-token-in-config");
-    const cfg = result!.config as Record<string, unknown>;
+    expect(conn).not.toBeNull();
+    expect(isEncrypted(conn!.apiKey!)).toBe(true);
+    expect(conn!.oauthToken).not.toBeNull();
+    expect(isEncrypted(conn!.oauthToken!)).toBe(true);
+    const cfg = conn!.config as Record<string, unknown>;
     expect(cfg.refreshToken).toBeUndefined();
     expect(cfg.expiresIn).toBe(3600);
+
+    await check.$disconnect();
   });
 
-  it("zero-plaintext query returns all zeros after encryption", async () => {
-    // After the encrypt step above, check our test rows
-    const { Pool } = await import("pg");
-    const pool = new Pool({ connectionString: process.env.DIRECT_URL || process.env.DATABASE_URL });
+  it("is idempotent: running again changes nothing", async () => {
+    const adapter1 = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
+    const check1 = new PrismaClient({ adapter: adapter1 });
+    const before = await check1.gmailConnection.findUnique({
+      where: { userId: testUserId },
+    });
+    const accessBefore = before!.accessToken;
+    await check1.$disconnect();
+
+    // Run again
+    runScript("encrypt-tokens");
+
+    const adapter2 = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
+    const check2 = new PrismaClient({ adapter: adapter2 });
+    const after = await check2.gmailConnection.findUnique({
+      where: { userId: testUserId },
+    });
+    expect(after).not.toBeNull();
+    expect(after!.accessToken).toBe(accessBefore);
+    await check2.$disconnect();
+  });
+
+  it("zero-plaintext query returns all zeros", async () => {
+    const pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+    });
     const client = await pool.connect();
 
     try {
       await client.query("BEGIN");
       await client.query("SET TRANSACTION READ ONLY");
 
-      // Check gmail_connections for our test user
-      const r1 = await client.query(
-        `SELECT count(*) FROM gmail_connections WHERE "userId" = $1 AND "accessToken" IS NOT NULL AND "accessToken" NOT LIKE 'v1:%'`,
-        [testUserId]
-      );
-      expect(parseInt(r1.rows[0].count)).toBe(0);
+      const checks = [
+        { table: "gmail_connections", col: "accessToken" },
+        { table: "gmail_connections", col: "refreshToken" },
+        { table: "connectors", col: "apiKey" },
+        { table: "connectors", col: "oauthToken" },
+      ];
 
-      const r2 = await client.query(
-        `SELECT count(*) FROM gmail_connections WHERE "userId" = $1 AND "refreshToken" IS NOT NULL AND "refreshToken" NOT LIKE 'v1:%'`,
-        [testUserId]
-      );
-      expect(parseInt(r2.rows[0].count)).toBe(0);
+      for (const { table, col } of checks) {
+        const r = await client.query(
+          `SELECT count(*) FROM "${table}" WHERE "${col}" IS NOT NULL AND "${col}" NOT LIKE 'v1:%'`
+        );
+        expect(parseInt(r.rows[0].count)).toBe(0);
+      }
 
       await client.query("ROLLBACK");
     } finally {
@@ -193,44 +179,31 @@ describe("encrypt-tokens script logic", () => {
   });
 });
 
-describe("decrypt-tokens script logic (rollback)", () => {
-  it("restores plaintext from encrypted values", async () => {
-    // The gmail_connections row is currently encrypted from above
-    const { decrypt } = await import("@/lib/crypto");
+describe("decrypt-tokens.ts (real script — rollback)", () => {
+  it("restores plaintext from encrypted values", () => {
+    runScript("decrypt-tokens");
+  });
 
-    const conn = await prisma.gmailConnection.findUnique({
-      where: { userId: testUserId },
-      select: { id: true, userId: true, accessToken: true, refreshToken: true },
-    });
+  it("database contains plaintext after rollback", async () => {
+    const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
+    const check = new PrismaClient({ adapter });
 
-    expect(isEncrypted(conn!.accessToken)).toBe(true);
-
-    // Simulate decrypt script
-    const ctxAccess: CryptoContext = {
-      table: "gmail_connections",
-      column: "accessToken",
-      ownerId: conn!.userId,
-    };
-    const ctxRefresh: CryptoContext = {
-      table: "gmail_connections",
-      column: "refreshToken",
-      ownerId: conn!.userId,
-    };
-
-    const plainAccess = decrypt(conn!.accessToken, ctxAccess);
-    const plainRefresh = decrypt(conn!.refreshToken, ctxRefresh);
-
-    await prisma.gmailConnection.update({
-      where: { id: conn!.id },
-      data: { accessToken: plainAccess, refreshToken: plainRefresh },
-    });
-
-    // Verify: back to plaintext
-    const after = await prisma.gmailConnection.findUnique({
+    const gc = await check.gmailConnection.findUnique({
       where: { userId: testUserId },
     });
-    expect(isEncrypted(after!.accessToken)).toBe(false);
-    expect(after!.accessToken).toBe("plain-access-token");
-    expect(after!.refreshToken).toBe("plain-refresh-token");
+    expect(gc).not.toBeNull();
+    expect(isEncrypted(gc!.accessToken)).toBe(false);
+    expect(gc!.accessToken).toBe("plain-access-token-for-script");
+    expect(gc!.refreshToken).toBe("plain-refresh-token-for-script");
+
+    const conn = await check.connector.findUnique({
+      where: { connectorType: `${SCRIPT_PREFIX}hubspot_migrate` },
+    });
+    expect(conn).not.toBeNull();
+    expect(isEncrypted(conn!.apiKey!)).toBe(false);
+    expect(conn!.apiKey).toBe("plain-hubspot-api-key");
+    expect(conn!.oauthToken).toBe("oauth-refresh-in-config");
+
+    await check.$disconnect();
   });
 });
