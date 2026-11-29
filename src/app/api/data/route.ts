@@ -122,6 +122,10 @@ async function fetchInstantlyData(apiKey: string) {
     campaigns.data = campaignItems;
   }
 
+  // Include first raw analytics item so the UI can show real field names
+  const analyticsItems = analytics.data ? extractItems(analytics.data) : [];
+  const rawAnalyticsSample = analyticsItems.length > 0 ? analyticsItems[0] : null;
+
   return {
     provider: "instantly",
     campaigns,
@@ -130,6 +134,7 @@ async function fetchInstantlyData(apiKey: string) {
       sampleKeys: analyticsSample,
       analyticsCount,
       matchedCount,
+      rawSample: rawAnalyticsSample,
     },
     accounts: await extractResult(accountsRes, "accounts"),
     replies: await extractResult(repliesRes, "replies"),
