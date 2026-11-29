@@ -253,10 +253,14 @@ async function validateClaude(apiKey?: string) {
 async function validateInstantly(apiKey?: string) {
   if (!apiKey) return { success: false, error: "API key is required" };
   try {
-    const res = await fetch(`https://api.instantly.ai/api/v1/account/list?api_key=${apiKey}`);
-    if (!res.ok) return { success: false, error: "Invalid Instantly API key" };
+    const res = await fetch("https://api.instantly.ai/api/v2/accounts", {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    if (res.status === 401) return { success: false, error: "Invalid Instantly API key" };
+    if (!res.ok) return { success: false, error: `Instantly API error: ${res.status}` };
     const data = await res.json();
-    const count = Array.isArray(data) ? data.length : 0;
+    const items = Array.isArray(data) ? data : data?.items || [];
+    const count = items.length;
     return { success: true, account: `${count} email account${count !== 1 ? "s" : ""}` };
   } catch {
     return { success: false, error: "Could not reach Instantly API" };
