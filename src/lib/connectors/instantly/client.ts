@@ -46,14 +46,25 @@ async function request<T>(
     throw new InstantlyApiError(res.status, msg);
   }
 
-  const json = await res.json();
+  const text = await res.text();
+  if (!text || text.trim() === "") {
+    return [] as T[];
+  }
+
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new InstantlyApiError(res.status, `Invalid JSON response: ${text.slice(0, 100)}`);
+  }
+
   // Instantly wraps some responses in { items: [...] } or { data: [...] }
   const items = Array.isArray(json)
     ? json
-    : Array.isArray(json?.items)
-    ? json.items
-    : Array.isArray(json?.data)
-    ? json.data
+    : Array.isArray((json as Record<string, unknown>)?.items)
+    ? (json as Record<string, unknown>).items
+    : Array.isArray((json as Record<string, unknown>)?.data)
+    ? (json as Record<string, unknown>).data
     : [json];
 
   return schema.parse(items);
