@@ -1,6 +1,10 @@
 import { defineConfig } from "vitest/config";
 import path from "path";
 import { fileURLToPath } from "url";
+import dotenv from "dotenv";
+
+// Load .env.development only — never .env (which may hold production values)
+dotenv.config({ path: ".env.development" });
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
