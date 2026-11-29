@@ -5,7 +5,6 @@ import {
   Check,
   X,
   Loader2,
-  Play,
   Film,
   ChevronDown,
 } from "lucide-react";
@@ -66,9 +65,8 @@ export default function VideosPage() {
     }
   }, [statusFilter]);
 
-  useEffect(() => {
-    fetchVideos();
-  }, [fetchVideos]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount is intentional
+  useEffect(() => { fetchVideos(); }, [fetchVideos]);
 
   const handleAction = async (id: string, action: "approve" | "reject") => {
     setActing(id);

@@ -245,7 +245,6 @@ export default function ConnectorsPage() {
 
       const stateMap: Record<string, ConnectorState> = {};
 
-      // Map DB connectors
       for (const c of data.connectors || []) {
         stateMap[c.connectorType] = {
           status: c.status,
@@ -256,7 +255,6 @@ export default function ConnectorsPage() {
         };
       }
 
-      // Gmail from dedicated table
       if (data.gmailConnection) {
         stateMap["gmail"] = {
           status: "CONNECTED",
@@ -274,13 +272,12 @@ export default function ConnectorsPage() {
     }
   }, []);
 
-  useEffect(() => {
-    fetchConnectors();
-  }, [fetchConnectors]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount is intentional
+  useEffect(() => { fetchConnectors(); }, [fetchConnectors]);
 
   const handleOAuthRedirect = (type: string) => {
     const oauthType = type === "cal-com" ? "calcom" : type;
-    window.location.href = `/api/connectors/oauth?type=${oauthType}`;
+    window.location.assign(`/api/connectors/oauth?type=${oauthType}`);
   };
 
   const handleConnect = async (def: ConnectorDef) => {

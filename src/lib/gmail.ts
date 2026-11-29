@@ -141,7 +141,7 @@ export async function getMaggieEmails(
   } = {}
 ) {
   const gmail = await getGmailClient(userId);
-  const labelId = await ensureMaggieLabel(userId);
+  await ensureMaggieLabel(userId);
 
   const query = options.q
     ? `label:${MAGGIE_LABEL} ${options.q}`
@@ -317,8 +317,13 @@ export async function createDraft(
     });
   }
 
+  const messageId = draft.data.message?.id;
+  if (!messageId) {
+    throw new Error("Draft created but no message ID returned");
+  }
+
   return {
     draftId: draft.data.id!,
-    messageId: draft.data.message?.id!,
+    messageId,
   };
 }
