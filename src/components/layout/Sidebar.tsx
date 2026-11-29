@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import {
   LayoutDashboard,
+  Zap,
   Inbox,
   Users,
   Megaphone,
@@ -23,6 +24,7 @@ import { useState } from "react";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/command-center", label: "Command Center", icon: Zap },
   { href: "/inbox", label: "Maggie Inbox", icon: Inbox },
   { href: "/leads", label: "Leads", icon: Users },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone },
