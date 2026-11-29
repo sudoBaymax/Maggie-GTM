@@ -84,6 +84,7 @@ export default function DataPage() {
                         <th className="text-right py-2 font-medium">Opens</th>
                         <th className="text-right py-2 font-medium">Replies</th>
                         <th className="text-right py-2 font-medium">Bounces</th>
+                        <th className="text-right py-2 font-medium">Reply Rate</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -97,6 +98,7 @@ export default function DataPage() {
                           <td className="py-2 text-right text-gray-600">{num(c.opened || c.total_opened)}</td>
                           <td className="py-2 text-right text-gray-600">{num(c.replied || c.total_replied)}</td>
                           <td className="py-2 text-right text-gray-600">{num(c.bounced || c.total_bounced)}</td>
+                          <td className="py-2 text-right text-gray-600 font-medium">{String(c.reply_rate || "—")}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -137,10 +139,10 @@ export default function DataPage() {
               }}
             />
 
-            {/* Recent Emails */}
+            {/* Recent Replies */}
             <DataSection
-              title="Recent Emails (last 50)"
-              section={instantly.emails}
+              title="Recent Replies (last 50)"
+              section={(instantly as unknown as Record<string, { data?: unknown; error?: string }>).replies}
               render={(data) => {
                 const items = extractItems(data);
                 if (items.length === 0) return <p className="text-xs text-gray-400">No emails</p>;
