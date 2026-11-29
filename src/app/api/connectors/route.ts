@@ -253,28 +253,20 @@ async function validateClaude(apiKey?: string) {
 async function validateInstantly(apiKey?: string) {
   if (!apiKey) return { success: false, error: "API key is required" };
   try {
-    // Try v2 endpoint with Bearer auth
     const res = await fetch("https://api.instantly.ai/api/v2/accounts?limit=1", {
       headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(10000),
     });
-    if (res.ok) {
-      const data = await res.json();
-      const items = Array.isArray(data) ? data : data?.items || data?.data || [];
-      const count = Array.isArray(items) ? items.length : 0;
-      return { success: true, account: `${count} email account${count !== 1 ? "s" : ""}` };
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      let msg = `Instantly returned ${res.status}`;
+      try { const j = JSON.parse(body); if (j.message) msg = j.message; } catch {}
+      return { success: false, error: msg };
     }
-    // Try v1 endpoint as fallback
-    const resV1 = await fetch(`https://api.instantly.ai/api/v1/account/list?api_key=${apiKey}&limit=1`);
-    if (resV1.ok) {
-      const data = await resV1.json();
-      const count = Array.isArray(data) ? data.length : 0;
-      return { success: true, account: `${count} email account${count !== 1 ? "s" : ""}` };
-    }
-    // Both failed — store the key anyway if it looks valid (base64 format)
-    if (apiKey.length > 20) {
-      return { success: true, account: "Instantly (key saved, not validated)" };
-    }
-    return { success: false, error: "Could not validate Instantly API key" };
+    const data = await res.json();
+    const items = Array.isArray(data) ? data : data?.items || data?.data || [];
+    const count = Array.isArray(items) ? items.length : 0;
+    return { success: true, account: `${count} email account${count !== 1 ? "s" : ""}` };
   } catch {
     return { success: false, error: "Could not reach Instantly API" };
   }
