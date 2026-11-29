@@ -7,6 +7,8 @@ import { signOut, useSession } from "next-auth/react";
 import {
   LayoutDashboard,
   Zap,
+  MessageSquare,
+  BookOpen,
   Inbox,
   Users,
   Megaphone,
@@ -25,6 +27,8 @@ import { useState } from "react";
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/command-center", label: "Command Center", icon: Zap },
+  { href: "/agent", label: "Maggie Agent", icon: MessageSquare },
+  { href: "/onboarding", label: "Get Started", icon: BookOpen },
   { href: "/inbox", label: "Maggie Inbox", icon: Inbox },
   { href: "/leads", label: "Leads", icon: Users },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone },
