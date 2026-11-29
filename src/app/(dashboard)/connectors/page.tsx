@@ -301,7 +301,7 @@ export default function ConnectorsPage() {
 
     const body: Record<string, unknown> = { connectorType: connectingType };
 
-    if (def.authType === "apikey") {
+    if (def.authType === "apikey" || def.authType === "oauth_or_apikey") {
       const key = formValues.apiKey?.trim();
       if (!key) {
         setFormError("API key is required");
