@@ -1,0 +1,70 @@
+import { z } from "zod";
+
+export const CampaignSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.number().optional(),
+  campaign_schedule: z.unknown().optional(),
+  daily_limit: z.number().optional(),
+  timestamp_created: z.string().optional(),
+  timestamp_updated: z.string().optional(),
+}).passthrough();
+
+export const CampaignAnalyticsSchema = z.object({
+  campaign_id: z.string(),
+  campaign_status: z.number().optional(),
+  leads_count: z.number().optional(),
+  contacted_count: z.number().optional(),
+  emails_sent_count: z.number().optional(),
+  new_leads_contacted_count: z.number().optional(),
+  open_count: z.number().optional(),
+  open_count_unique: z.number().optional(),
+  reply_count: z.number().optional(),
+  reply_count_unique: z.number().optional(),
+  reply_count_automatic: z.number().optional(),
+  reply_count_automatic_unique: z.number().optional(),
+  link_click_count: z.number().optional(),
+  bounced_count: z.number().optional(),
+  unsubscribed_count: z.number().optional(),
+  completed_count: z.number().optional(),
+  total_opportunities: z.number().optional(),
+  total_opportunity_value: z.number().optional(),
+}).passthrough();
+
+export const AccountSchema = z.object({
+  email: z.string(),
+  status: z.string().optional(),
+  warmup_status: z.string().optional(),
+  daily_limit: z.number().optional(),
+  provider_code: z.string().optional(),
+  first_name: z.string().optional(),
+  last_name: z.string().optional(),
+}).passthrough();
+
+export const EmailSchema = z.object({
+  id: z.string(),
+  from_address_email: z.string().optional(),
+  to_address_email_list: z.string().optional(),
+  subject: z.string().optional(),
+  timestamp_email: z.string().optional(),
+  ue_type: z.number().optional(),
+  is_auto_reply: z.number().optional(),
+  i_status: z.string().optional(),
+  thread_id: z.string().optional(),
+}).passthrough();
+
+export const LeadSchema = z.object({
+  id: z.string().optional(),
+  email: z.string(),
+  first_name: z.string().optional(),
+  last_name: z.string().optional(),
+  company_name: z.string().optional(),
+  campaign_id: z.string().optional(),
+  lead_status: z.string().optional(),
+}).passthrough();
+
+export type Campaign = z.infer<typeof CampaignSchema>;
+export type CampaignAnalytics = z.infer<typeof CampaignAnalyticsSchema>;
+export type Account = z.infer<typeof AccountSchema>;
+export type Email = z.infer<typeof EmailSchema>;
+export type Lead = z.infer<typeof LeadSchema>;

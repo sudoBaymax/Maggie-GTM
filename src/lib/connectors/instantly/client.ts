@@ -1,0 +1,89 @@
+import { z } from "zod";
+import {
+  CampaignSchema,
+  CampaignAnalyticsSchema,
+  AccountSchema,
+  EmailSchema,
+  LeadSchema,
+  type Campaign,
+  type CampaignAnalytics,
+  type Account,
+  type Email,
+  type Lead,
+} from "./types";
+
+/**
+ * Instantly API v2 client.
+ * Docs: https://developer.instantly.ai/api-reference
+ * Auth: Bearer token in Authorization header.
+ * Base: https://api.instantly.ai/api/v2
+ */
+
+const BASE = "https://api.instantly.ai/api/v2";
+const TIMEOUT = 10000;
+
+export class InstantlyApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(`Instantly API ${status}: ${message}`);
+    this.name = "InstantlyApiError";
+  }
+}
+
+async function request<T>(
+  apiKey: string,
+  path: string,
+  schema: z.ZodType<T[]>,
+): Promise<T[]> {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(TIMEOUT),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    let msg = body.slice(0, 200);
+    try { const j = JSON.parse(body); if (j.message) msg = j.message; } catch {}
+    throw new InstantlyApiError(res.status, msg);
+  }
+
+  const json = await res.json();
+  // Instantly wraps some responses in { items: [...] } or { data: [...] }
+  const items = Array.isArray(json)
+    ? json
+    : Array.isArray(json?.items)
+    ? json.items
+    : Array.isArray(json?.data)
+    ? json.data
+    : [json];
+
+  return schema.parse(items);
+}
+
+export async function listCampaigns(apiKey: string): Promise<Campaign[]> {
+  return request(apiKey, "/campaigns?limit=100", z.array(CampaignSchema));
+}
+
+export async function getCampaignAnalytics(apiKey: string): Promise<CampaignAnalytics[]> {
+  return request(apiKey, "/campaigns/analytics", z.array(CampaignAnalyticsSchema));
+}
+
+export async function listAccounts(apiKey: string): Promise<Account[]> {
+  return request(apiKey, "/accounts?limit=100", z.array(AccountSchema));
+}
+
+export async function listEmails(
+  apiKey: string,
+  opts?: { limit?: number; ue_type?: number }
+): Promise<Email[]> {
+  const params = new URLSearchParams();
+  params.set("limit", String(opts?.limit ?? 50));
+  if (opts?.ue_type != null) params.set("ue_type", String(opts.ue_type));
+  return request(apiKey, `/emails?${params}`, z.array(EmailSchema));
+}
+
+export async function listLeads(
+  apiKey: string,
+  campaignId: string
+): Promise<Lead[]> {
+  return request(apiKey, `/leads?campaign_id=${encodeURIComponent(campaignId)}&limit=100`, z.array(LeadSchema));
+}
