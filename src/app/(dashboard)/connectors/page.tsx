@@ -60,8 +60,8 @@ const CONNECTOR_DEFS: ConnectorDef[] = [
     category: "crm",
     icon: "H",
     authType: "oauth_or_apikey",
-    apiKeyLabel: "Private App Access Token",
-    apiKeyPlaceholder: "pat-na1-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+    apiKeyLabel: "Service Key or Private App Token",
+    apiKeyPlaceholder: "Paste your HubSpot service key or private app token",
   },
   {
     type: "linkedin-sales-nav",
