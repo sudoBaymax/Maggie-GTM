@@ -87,26 +87,36 @@ export default function DataPage() {
                         <th className="text-left py-2 font-medium">Name</th>
                         <th className="text-left py-2 font-medium">Status</th>
                         <th className="text-right py-2 font-medium">Sent</th>
+                        <th className="text-right py-2 font-medium">Contacted</th>
                         <th className="text-right py-2 font-medium">Opens</th>
                         <th className="text-right py-2 font-medium">Replies</th>
-                        <th className="text-right py-2 font-medium">Bounces</th>
-                        <th className="text-right py-2 font-medium">Reply Rate</th>
+                        <th className="text-right py-2 font-medium">Bounced</th>
+                        <th className="text-right py-2 font-medium">Bounce %</th>
+                        <th className="text-right py-2 font-medium">Reply %</th>
+                        <th className="text-right py-2 font-medium">Opps</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {items.map((c: Record<string, unknown>, i: number) => (
+                      {items.map((c: Record<string, unknown>, i: number) => {
+                        const bounceRate = String(c.bounce_rate || "—");
+                        const bounceHigh = bounceRate !== "—" && parseFloat(bounceRate) > 3;
+                        return (
                         <tr key={i} className="border-b border-gray-50">
                           <td className="py-2 text-gray-900">{String(c.name || c.campaign_name || "—")}</td>
                           <td className="py-2">
-                            <StatusBadge value={String(c.status || "unknown")} />
+                            <StatusBadge value={campaignStatusLabel(c.campaign_status_code ?? c.status)} />
                           </td>
-                          <td className="py-2 text-right text-gray-600">{num(c.sent || c.total_sent)}</td>
-                          <td className="py-2 text-right text-gray-600">{num(c.opened || c.total_opened)}</td>
-                          <td className="py-2 text-right text-gray-600">{num(c.replied || c.total_replied)}</td>
-                          <td className="py-2 text-right text-gray-600">{num(c.bounced || c.total_bounced)}</td>
+                          <td className="py-2 text-right text-gray-600">{num(c.sent)}</td>
+                          <td className="py-2 text-right text-gray-600">{num(c.contacted)}</td>
+                          <td className="py-2 text-right text-gray-600">{num(c.opened)}</td>
+                          <td className="py-2 text-right text-gray-600">{num(c.replied)}</td>
+                          <td className="py-2 text-right text-gray-600">{num(c.bounced)}</td>
+                          <td className={`py-2 text-right font-medium ${bounceHigh ? "text-red-600" : "text-gray-600"}`}>{bounceRate}</td>
                           <td className="py-2 text-right text-gray-600 font-medium">{String(c.reply_rate || "—")}</td>
+                          <td className="py-2 text-right text-gray-600">{num(c.opportunities)}</td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 );
@@ -441,6 +451,23 @@ function StatusBadge({ value }: { value: string }) {
       {value}
     </span>
   );
+}
+
+// Instantly campaign_status codes (from api_v2.json Campaign schema):
+// 0 = Draft, 1 = Active, 2 = Paused, 3 = Completed,
+// -1 = Error, -2 = Error/Paused (bounces)
+function campaignStatusLabel(code: unknown): string {
+  const labels: Record<string, string> = {
+    "0": "Draft",
+    "1": "Active",
+    "2": "Paused",
+    "3": "Completed",
+    "-1": "Error",
+    "-2": "Paused (bounces)",
+  };
+  if (code == null) return "unknown";
+  const s = String(code);
+  return labels[s] || s;
 }
 
 // --- Helpers ---

@@ -107,15 +107,38 @@ async function fetchInstantlyData(apiKey: string) {
       const stats = statsById.get(id);
       if (stats) {
         matchedCount++;
-        c.sent = stats.sent ?? stats.total_sent ?? stats.emails_sent ?? null;
-        c.opened = stats.opened ?? stats.total_opened ?? stats.emails_opened ?? null;
-        c.replied = stats.replied ?? stats.total_replied ?? stats.emails_replied ?? null;
-        c.bounced = stats.bounced ?? stats.total_bounced ?? stats.emails_bounced ?? null;
-        const sent = c.sent != null ? Number(c.sent) : null;
+        // Real Instantly analytics fields (GET /api/v2/campaigns/analytics):
+        // campaign_id, campaign_status, leads_count, contacted_count,
+        // emails_sent_count, open_count_unique, reply_count_unique,
+        // reply_count_automatic_unique, bounced_count, unsubscribed_count,
+        // total_opportunities, completed_count
+        c.sent = stats.emails_sent_count ?? null;
+        c.contacted = stats.contacted_count ?? null;
+        c.opened = stats.open_count_unique ?? null;
+        c.bounced = stats.bounced_count ?? null;
+        c.unsubscribed = stats.unsubscribed_count ?? null;
+        c.opportunities = stats.total_opportunities ?? null;
+        c.leads = stats.leads_count ?? null;
+        c.campaign_status_code = stats.campaign_status ?? null;
+
+        // reply = unique replies minus automatic replies
+        const replyUnique = stats.reply_count_unique != null ? Number(stats.reply_count_unique) : null;
+        const replyAuto = stats.reply_count_automatic_unique != null ? Number(stats.reply_count_automatic_unique) : 0;
+        c.replied = replyUnique != null ? replyUnique - replyAuto : null;
+
+        // Reply rate based on contacted (not sent), excluding auto-replies
+        const contacted = c.contacted != null ? Number(c.contacted) : null;
         const replied = c.replied != null ? Number(c.replied) : null;
         c.reply_rate =
-          sent != null && replied != null && sent > 0
-            ? ((replied / sent) * 100).toFixed(1) + "%"
+          contacted != null && replied != null && contacted > 0
+            ? ((replied / contacted) * 100).toFixed(1) + "%"
+            : "—";
+
+        // Bounce rate
+        const bounced = c.bounced != null ? Number(c.bounced) : null;
+        c.bounce_rate =
+          contacted != null && bounced != null && contacted > 0
+            ? ((bounced / contacted) * 100).toFixed(1) + "%"
             : "—";
       }
     }
