@@ -338,6 +338,7 @@ function DataSection({
     sampleKeys: string[];
     analyticsCount: number;
     matchedCount: number;
+    rawSample?: Record<string, unknown> | null;
   };
   render: (data: unknown) => React.ReactNode;
 }) {
@@ -387,11 +388,18 @@ function DataSection({
                 <span className="text-red-500">analytics error: {analyticsMeta.error}</span>
               ) : analyticsMeta.sampleKeys.length > 0 ? (
                 <>
-                  <span className="text-blue-400">analytics keys: </span>
-                  {analyticsMeta.sampleKeys.join(", ")}
-                  <span className="text-blue-400 ml-2">
-                    ({analyticsMeta.matchedCount}/{analyticsMeta.analyticsCount} matched)
-                  </span>
+                  <div>
+                    <span className="text-blue-400">analytics keys: </span>
+                    {analyticsMeta.sampleKeys.join(", ")}
+                    <span className="text-blue-400 ml-2">
+                      ({analyticsMeta.matchedCount}/{analyticsMeta.analyticsCount} matched)
+                    </span>
+                  </div>
+                  {analyticsMeta.rawSample && (
+                    <pre className="mt-2 p-2 bg-white rounded text-[10px] text-gray-600 overflow-x-auto max-h-48">
+                      {JSON.stringify(analyticsMeta.rawSample, null, 2)}
+                    </pre>
+                  )}
                 </>
               ) : (
                 <span className="text-amber-500">No analytics data returned</span>

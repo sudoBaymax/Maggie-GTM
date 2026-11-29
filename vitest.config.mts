@@ -9,9 +9,6 @@ export default defineConfig({
     globals: true,
     testTimeout: 30000,
     fileParallelism: false,
-    // Load .env.development for tests if it exists, otherwise .env
-    // Unit tests mock everything so env values don't matter for them
-    envFile: [".env.development", ".env"],
   },
   resolve: {
     alias: {
