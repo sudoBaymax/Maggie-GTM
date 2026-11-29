@@ -25,7 +25,13 @@ export default function DataPage() {
     setLoading(true);
     try {
       const res = await fetch(`/api/data?provider=${provider}`);
-      const data = await res.json();
+      const text = await res.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { provider, error: `Server returned non-JSON response (${res.status}): ${text.slice(0, 100)}` };
+      }
       setData(data);
     } catch (err) {
       setData({ provider, error: err instanceof Error ? err.message : "Network error" });
