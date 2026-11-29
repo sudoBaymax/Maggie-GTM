@@ -32,7 +32,7 @@ export class InstantlyApiError extends Error {
 async function request<T>(
   apiKey: string,
   path: string,
-  schema: z.ZodType<T[]>,
+  schema: z.ZodArray<z.ZodTypeAny>,
 ): Promise<T[]> {
   const res = await fetch(`${BASE}${path}`, {
     headers: { Authorization: `Bearer ${apiKey}` },
@@ -67,7 +67,19 @@ async function request<T>(
     ? (json as Record<string, unknown>).data
     : [json];
 
-  return schema.parse(items);
+  // Use safeParse so a schema mismatch on one item doesn't kill everything
+  const result = schema.safeParse(items);
+  if (result.success) return result.data as T[];
+
+  // If array parse fails, try parsing items individually and keep what works
+  const arr = items as unknown[];
+  const singleSchema = schema.element;
+  const parsed: T[] = [];
+  for (const item of arr) {
+    const r = singleSchema.safeParse(item);
+    if (r.success) parsed.push(r.data as T);
+  }
+  return parsed;
 }
 
 export async function listCampaigns(apiKey: string): Promise<Campaign[]> {

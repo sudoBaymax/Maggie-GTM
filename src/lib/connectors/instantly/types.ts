@@ -1,9 +1,12 @@
 import { z } from "zod";
 
+// All fields optional so a schema mismatch doesn't kill the whole response.
+// .passthrough() keeps unknown fields the API returns.
+
 export const CampaignSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  status: z.number().optional(),
+  id: z.string().optional(),
+  name: z.string().optional(),
+  status: z.unknown().optional(),
   campaign_schedule: z.unknown().optional(),
   daily_limit: z.number().optional(),
   timestamp_created: z.string().optional(),
@@ -11,8 +14,8 @@ export const CampaignSchema = z.object({
 }).passthrough();
 
 export const CampaignAnalyticsSchema = z.object({
-  campaign_id: z.string(),
-  campaign_status: z.number().optional(),
+  campaign_id: z.string().optional(),
+  campaign_status: z.unknown().optional(),
   leads_count: z.number().optional(),
   contacted_count: z.number().optional(),
   emails_sent_count: z.number().optional(),
@@ -32,35 +35,36 @@ export const CampaignAnalyticsSchema = z.object({
 }).passthrough();
 
 export const AccountSchema = z.object({
-  email: z.string(),
-  status: z.string().optional(),
-  warmup_status: z.string().optional(),
-  daily_limit: z.number().optional(),
+  email: z.string().optional(),
+  status: z.unknown().optional(),
+  warmup_status: z.unknown().optional(),
+  warmup_enabled: z.unknown().optional(),
+  daily_limit: z.unknown().optional(),
   provider_code: z.string().optional(),
   first_name: z.string().optional(),
   last_name: z.string().optional(),
 }).passthrough();
 
 export const EmailSchema = z.object({
-  id: z.string(),
+  id: z.string().optional(),
   from_address_email: z.string().optional(),
-  to_address_email_list: z.string().optional(),
+  to_address_email_list: z.unknown().optional(),
   subject: z.string().optional(),
   timestamp_email: z.string().optional(),
-  ue_type: z.number().optional(),
-  is_auto_reply: z.number().optional(),
-  i_status: z.string().optional(),
+  ue_type: z.unknown().optional(),
+  is_auto_reply: z.unknown().optional(),
+  i_status: z.unknown().optional(),
   thread_id: z.string().optional(),
 }).passthrough();
 
 export const LeadSchema = z.object({
   id: z.string().optional(),
-  email: z.string(),
+  email: z.string().optional(),
   first_name: z.string().optional(),
   last_name: z.string().optional(),
   company_name: z.string().optional(),
   campaign_id: z.string().optional(),
-  lead_status: z.string().optional(),
+  lead_status: z.unknown().optional(),
 }).passthrough();
 
 export type Campaign = z.infer<typeof CampaignSchema>;
