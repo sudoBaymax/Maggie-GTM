@@ -71,6 +71,7 @@ async function fetchInstantlyData(apiKey: string) {
       signal: AbortSignal.timeout(timeout),
     }),
     // ue_type=2 = received emails (replies only)
+    // From api_v2.json: "ue_type": {"enum":[1,2,3,4], "x-enumDescriptions":{"1":"Sent from campaign","2":"Received","3":"Sent","4":"Scheduled"}}
     fetch("https://api.instantly.ai/api/v2/emails?limit=50&ue_type=2", {
       headers,
       signal: AbortSignal.timeout(timeout),
@@ -81,10 +82,21 @@ async function fetchInstantlyData(apiKey: string) {
   const campaigns = await extractResult(campaignsRes, "campaigns");
   const analytics = await extractResult(analyticsRes, "analytics");
 
-  // If we have both, merge stats into campaign objects
+  // Analytics metadata for the raw toggle
+  let analyticsSample: string[] = [];
+  let analyticsCount = 0;
+  let matchedCount = 0;
+
   if (campaigns.data && analytics.data) {
     const campaignItems = extractItems(campaigns.data);
     const analyticsItems = extractItems(analytics.data);
+    analyticsCount = analyticsItems.length;
+
+    // Capture the real field names from the first analytics item
+    if (analyticsItems.length > 0) {
+      analyticsSample = Object.keys(analyticsItems[0]);
+    }
+
     const statsById = new Map<string, Record<string, unknown>>();
     for (const a of analyticsItems) {
       const id = String(a.campaign_id || a.id || "");
@@ -94,16 +106,17 @@ async function fetchInstantlyData(apiKey: string) {
       const id = String(c.id || "");
       const stats = statsById.get(id);
       if (stats) {
-        // Use null (not 0) when a field is missing, so the UI shows "—"
+        matchedCount++;
         c.sent = stats.sent ?? stats.total_sent ?? stats.emails_sent ?? null;
         c.opened = stats.opened ?? stats.total_opened ?? stats.emails_opened ?? null;
         c.replied = stats.replied ?? stats.total_replied ?? stats.emails_replied ?? null;
         c.bounced = stats.bounced ?? stats.total_bounced ?? stats.emails_bounced ?? null;
-        const sent = Number(c.sent) || 0;
-        const replied = Number(c.replied) || 0;
-        c.reply_rate = sent > 0 ? ((replied / sent) * 100).toFixed(1) + "%" : "—";
-        // Pass through all analytics keys so the raw toggle reveals the real names
-        c._analyticsKeys = Object.keys(stats).join(", ");
+        const sent = c.sent != null ? Number(c.sent) : null;
+        const replied = c.replied != null ? Number(c.replied) : null;
+        c.reply_rate =
+          sent != null && replied != null && sent > 0
+            ? ((replied / sent) * 100).toFixed(1) + "%"
+            : "—";
       }
     }
     campaigns.data = campaignItems;
@@ -112,7 +125,12 @@ async function fetchInstantlyData(apiKey: string) {
   return {
     provider: "instantly",
     campaigns,
-    analyticsError: analytics.error || null,
+    analyticsMeta: {
+      error: analytics.error || null,
+      sampleKeys: analyticsSample,
+      analyticsCount,
+      matchedCount,
+    },
     accounts: await extractResult(accountsRes, "accounts"),
     replies: await extractResult(repliesRes, "replies"),
   };

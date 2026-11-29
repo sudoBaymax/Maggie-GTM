@@ -71,6 +71,12 @@ export default function DataPage() {
             <DataSection
               title="Campaigns"
               section={instantly.campaigns}
+              analyticsMeta={(instantly as unknown as Record<string, unknown>).analyticsMeta as {
+                error: string | null;
+                sampleKeys: string[];
+                analyticsCount: number;
+                matchedCount: number;
+              } | undefined}
               render={(data) => {
                 const items = extractItems(data);
                 if (items.length === 0) return <p className="text-xs text-gray-400">No campaigns</p>;
@@ -322,17 +328,23 @@ function ErrorBox({ message }: { message: string }) {
 function DataSection({
   title,
   section,
+  analyticsMeta,
   render,
 }: {
   title: string;
   section?: { data?: unknown; error?: string };
+  analyticsMeta?: {
+    error: string | null;
+    sampleKeys: string[];
+    analyticsCount: number;
+    matchedCount: number;
+  };
   render: (data: unknown) => React.ReactNode;
 }) {
   const [showRaw, setShowRaw] = useState(false);
 
   if (!section) return null;
 
-  // Extract the first item's keys for the raw toggle
   const firstItem = (() => {
     if (!section.data) return null;
     const items = extractItems(section.data);
@@ -346,11 +358,13 @@ function DataSection({
     return null;
   })();
 
+  const hasRawData = firstItem || (analyticsMeta && analyticsMeta.sampleKeys.length > 0);
+
   return (
     <div className="border border-gray-100 rounded-md p-4">
       <div className="flex items-center justify-between mb-2">
         <h3 className="text-[13px] font-medium text-gray-700">{title}</h3>
-        {firstItem && (
+        {hasRawData && (
           <button
             onClick={() => setShowRaw(!showRaw)}
             className="text-[10px] text-gray-400 hover:text-gray-600 transition-colors"
@@ -359,9 +373,36 @@ function DataSection({
           </button>
         )}
       </div>
-      {showRaw && firstItem && (
-        <div className="mb-3 p-2 bg-gray-50 rounded text-[10px] font-mono text-gray-500 leading-relaxed">
-          {Object.keys(firstItem).join(", ")}
+      {showRaw && (
+        <div className="mb-3 space-y-1.5">
+          {firstItem && (
+            <div className="p-2 bg-gray-50 rounded text-[10px] font-mono text-gray-500 leading-relaxed">
+              <span className="text-gray-400">item keys: </span>
+              {Object.keys(firstItem).filter(k => !k.startsWith("_")).join(", ")}
+            </div>
+          )}
+          {analyticsMeta && (
+            <div className="p-2 bg-blue-50 rounded text-[10px] font-mono text-blue-600 leading-relaxed">
+              {analyticsMeta.error ? (
+                <span className="text-red-500">analytics error: {analyticsMeta.error}</span>
+              ) : analyticsMeta.sampleKeys.length > 0 ? (
+                <>
+                  <span className="text-blue-400">analytics keys: </span>
+                  {analyticsMeta.sampleKeys.join(", ")}
+                  <span className="text-blue-400 ml-2">
+                    ({analyticsMeta.matchedCount}/{analyticsMeta.analyticsCount} matched)
+                  </span>
+                </>
+              ) : (
+                <span className="text-amber-500">No analytics data returned</span>
+              )}
+              {analyticsMeta.analyticsCount > 0 && analyticsMeta.matchedCount === 0 && (
+                <div className="mt-1 text-amber-600">
+                  No analytics matched campaign IDs — stats show &ldquo;—&rdquo;
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
       {section.error ? (
