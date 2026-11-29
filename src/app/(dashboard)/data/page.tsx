@@ -328,10 +328,42 @@ function DataSection({
   section?: { data?: unknown; error?: string };
   render: (data: unknown) => React.ReactNode;
 }) {
+  const [showRaw, setShowRaw] = useState(false);
+
   if (!section) return null;
+
+  // Extract the first item's keys for the raw toggle
+  const firstItem = (() => {
+    if (!section.data) return null;
+    const items = extractItems(section.data);
+    if (items.length > 0) return items[0];
+    if (typeof section.data === "object" && !Array.isArray(section.data)) {
+      const d = section.data as Record<string, unknown>;
+      if (d.results && Array.isArray(d.results) && d.results.length > 0) {
+        return d.results[0] as Record<string, unknown>;
+      }
+    }
+    return null;
+  })();
+
   return (
     <div className="border border-gray-100 rounded-md p-4">
-      <h3 className="text-[13px] font-medium text-gray-700 mb-2">{title}</h3>
+      <div className="flex items-center justify-between mb-2">
+        <h3 className="text-[13px] font-medium text-gray-700">{title}</h3>
+        {firstItem && (
+          <button
+            onClick={() => setShowRaw(!showRaw)}
+            className="text-[10px] text-gray-400 hover:text-gray-600 transition-colors"
+          >
+            {showRaw ? "hide raw" : "raw keys"}
+          </button>
+        )}
+      </div>
+      {showRaw && firstItem && (
+        <div className="mb-3 p-2 bg-gray-50 rounded text-[10px] font-mono text-gray-500 leading-relaxed">
+          {Object.keys(firstItem).join(", ")}
+        </div>
+      )}
       {section.error ? (
         <ErrorBox message={section.error} />
       ) : (
