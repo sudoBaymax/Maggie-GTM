@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
         apiKey: tokens.access_token,
         oauthToken: tokens.refresh_token,
         config: {
-          expiresIn: tokens.expires_in,
+          expiresAt: new Date(Date.now() + tokens.expires_in * 1000).toISOString(),
           tokenType: tokens.token_type,
         },
         status: "CONNECTED",
@@ -72,7 +72,7 @@ export async function GET(request: NextRequest) {
         apiKey: tokens.access_token,
         oauthToken: tokens.refresh_token,
         config: {
-          expiresIn: tokens.expires_in,
+          expiresAt: new Date(Date.now() + tokens.expires_in * 1000).toISOString(),
           tokenType: tokens.token_type,
         },
         status: "CONNECTED",

@@ -56,8 +56,13 @@ async function fetchInstantlyData(apiKey: string) {
   const headers = { Authorization: `Bearer ${apiKey}` };
   const timeout = 10000;
 
-  const [campaignsRes, accountsRes, emailsRes] = await Promise.allSettled([
+  const [campaignsRes, analyticsRes, accountsRes, repliesRes] = await Promise.allSettled([
     fetch("https://api.instantly.ai/api/v2/campaigns?limit=50", {
+      headers,
+      signal: AbortSignal.timeout(timeout),
+    }),
+    // Campaign analytics: sent, opened, replied, bounced per campaign
+    fetch("https://api.instantly.ai/api/v2/campaigns/analytics", {
       headers,
       signal: AbortSignal.timeout(timeout),
     }),
@@ -65,18 +70,60 @@ async function fetchInstantlyData(apiKey: string) {
       headers,
       signal: AbortSignal.timeout(timeout),
     }),
-    fetch("https://api.instantly.ai/api/v2/emails?limit=50", {
+    // ue_type=2 = received emails (replies only)
+    fetch("https://api.instantly.ai/api/v2/emails?limit=50&ue_type=2", {
       headers,
       signal: AbortSignal.timeout(timeout),
     }),
   ]);
 
+  // Merge campaign list with analytics
+  const campaigns = await extractResult(campaignsRes, "campaigns");
+  const analytics = await extractResult(analyticsRes, "analytics");
+
+  // If we have both, merge stats into campaign objects
+  if (campaigns.data && analytics.data) {
+    const campaignItems = extractItems(campaigns.data);
+    const analyticsItems = extractItems(analytics.data);
+    const statsById = new Map<string, Record<string, unknown>>();
+    for (const a of analyticsItems) {
+      const id = String(a.campaign_id || a.id || "");
+      if (id) statsById.set(id, a);
+    }
+    for (const c of campaignItems) {
+      const id = String(c.id || "");
+      const stats = statsById.get(id);
+      if (stats) {
+        c.sent = stats.sent ?? stats.total_sent ?? 0;
+        c.opened = stats.opened ?? stats.total_opened ?? 0;
+        c.replied = stats.replied ?? stats.total_replied ?? 0;
+        c.bounced = stats.bounced ?? stats.total_bounced ?? 0;
+        const sent = Number(c.sent) || 0;
+        const replied = Number(c.replied) || 0;
+        c.reply_rate = sent > 0 ? ((replied / sent) * 100).toFixed(1) + "%" : "—";
+      }
+    }
+    campaigns.data = campaignItems;
+  }
+
   return {
     provider: "instantly",
-    campaigns: await extractResult(campaignsRes, "campaigns"),
+    campaigns,
+    analyticsError: analytics.error || null,
     accounts: await extractResult(accountsRes, "accounts"),
-    emails: await extractResult(emailsRes, "emails"),
+    replies: await extractResult(repliesRes, "replies"),
   };
+}
+
+function extractItems(data: unknown): Record<string, unknown>[] {
+  if (Array.isArray(data)) return data;
+  if (data && typeof data === "object") {
+    const d = data as Record<string, unknown>;
+    if (Array.isArray(d.items)) return d.items;
+    if (Array.isArray(d.data)) return d.data;
+    if (Array.isArray(d.results)) return d.results;
+  }
+  return [];
 }
 
 // --- HubSpot ---
@@ -87,19 +134,30 @@ async function fetchHubSpotData(
   config: Record<string, unknown> | null,
   connectorType: string
 ) {
-  let token = accessToken;
+  const result = await fetchHubSpotWithToken(accessToken);
 
-  // Check if token needs refresh
-  const expiresAt = config?.expiresAt as string | undefined;
-  if (expiresAt && new Date(expiresAt) < new Date()) {
+  // If we got a 401, try to refresh and retry once
+  if (result.is401) {
     if (!refreshToken) {
       return {
         provider: "hubspot",
-        error: "HubSpot token expired and no refresh token available. Reconnect in Connectors.",
+        error: "HubSpot token rejected (401). No refresh token — this is a private-app token. Reconnect in Connectors.",
       };
     }
+
+    const clientId = process.env.HUBSPOT_CLIENT_ID;
+    const clientSecret = process.env.HUBSPOT_CLIENT_SECRET;
+    if (!clientId || !clientSecret) {
+      return {
+        provider: "hubspot",
+        error: "HubSpot token expired and HUBSPOT_CLIENT_ID/SECRET not configured for refresh. Use a private-app token instead.",
+      };
+    }
+
     try {
-      token = await refreshHubSpotToken(refreshToken, connectorType);
+      const newToken = await refreshHubSpotToken(refreshToken, connectorType);
+      const retried = await fetchHubSpotWithToken(newToken);
+      return { provider: "hubspot", contacts: retried.contacts, deals: retried.deals };
     } catch (err) {
       return {
         provider: "hubspot",
@@ -108,6 +166,10 @@ async function fetchHubSpotData(
     }
   }
 
+  return { provider: "hubspot", contacts: result.contacts, deals: result.deals };
+}
+
+async function fetchHubSpotWithToken(token: string) {
   const headers = { Authorization: `Bearer ${token}` };
   const timeout = 10000;
 
@@ -122,11 +184,15 @@ async function fetchHubSpotData(
     ),
   ]);
 
-  return {
-    provider: "hubspot",
-    contacts: await extractResult(contactsRes, "contacts"),
-    deals: await extractResult(dealsRes, "deals"),
-  };
+  const contacts = await extractResult(contactsRes, "contacts");
+  const deals = await extractResult(dealsRes, "deals");
+
+  // Detect 401 on either call
+  const is401 =
+    (contactsRes.status === "fulfilled" && contactsRes.value.status === 401) ||
+    (dealsRes.status === "fulfilled" && dealsRes.value.status === 401);
+
+  return { contacts, deals, is401 };
 }
 
 async function refreshHubSpotToken(
