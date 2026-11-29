@@ -13,25 +13,6 @@ export default function MfaSetupPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const initMfa = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/mfa");
-      const data = await res.json();
-      if (data.error) {
-        setError(data.error);
-        return;
-      }
-      setQrCode(data.qrCodeUrl);
-      setSecret(data.secret);
-      setStep("scan");
-    } catch {
-      setError("Failed to initialize MFA");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const verifyMfa = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -59,8 +40,25 @@ export default function MfaSetupPage() {
   };
 
   useEffect(() => {
+    const initMfa = async () => {
+      setLoading(true);
+      try {
+        const res = await fetch("/api/auth/mfa");
+        const data = await res.json();
+        if (data.error) {
+          setError(data.error);
+          return;
+        }
+        setQrCode(data.qrCodeUrl);
+        setSecret(data.secret);
+        setStep("scan");
+      } catch {
+        setError("Failed to initialize MFA");
+      } finally {
+        setLoading(false);
+      }
+    };
     initMfa();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
