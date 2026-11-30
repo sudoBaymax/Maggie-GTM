@@ -5,11 +5,13 @@ import {
   AccountSchema,
   EmailSchema,
   LeadSchema,
+  SendingStatusResponseSchema,
   type Campaign,
   type CampaignAnalytics,
   type Account,
   type Email,
   type Lead,
+  type SendingStatusResponse,
 } from "./types";
 
 /**
@@ -109,4 +111,47 @@ export async function listLeads(
   campaignId: string
 ): Promise<Lead[]> {
   return request(apiKey, `/leads?campaign_id=${encodeURIComponent(campaignId)}&limit=100`, z.array(LeadSchema));
+}
+
+/**
+ * GET /api/v2/campaigns/{id}/sending-status?with_ai_summary=true
+ * Returns diagnostics and an AI-generated summary of a campaign's sending health.
+ * Source: https://developer.instantly.ai/api-reference/campaign/get-campaign-sending-status
+ * Verified: 2026-11-30
+ */
+export async function getCampaignSendingStatus(
+  apiKey: string,
+  campaignId: string,
+): Promise<SendingStatusResponse> {
+  const url = `${BASE}/campaigns/${encodeURIComponent(campaignId)}/sending-status?with_ai_summary=true`;
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(TIMEOUT),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    let msg = body.slice(0, 200);
+    try { const j = JSON.parse(body); if (j.message) msg = j.message; } catch {}
+    throw new InstantlyApiError(res.status, msg);
+  }
+
+  const text = await res.text();
+  if (!text || text.trim() === "") {
+    return { diagnostics: null, summary: null };
+  }
+
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new InstantlyApiError(res.status, `Invalid JSON response: ${text.slice(0, 100)}`);
+  }
+
+  const result = SendingStatusResponseSchema.safeParse(json);
+  if (!result.success) {
+    // Return a best-effort parse rather than crashing
+    return { diagnostics: null, summary: null };
+  }
+  return result.data;
 }
