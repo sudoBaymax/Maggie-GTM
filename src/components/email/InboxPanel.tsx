@@ -159,7 +159,7 @@ function ReplyComposer({
           Drafted by: <span className="text-gray-600">{userEmail}</span>
         </p>
         <p className="text-[11px] text-gray-400">
-          CC: <span className="text-gray-600">founders@magnihq.com</span> (auto)
+          CC: <span className="text-gray-600">founders@magnihq.com, jerry.zhu@magnihq.com</span> (auto)
         </p>
       </div>
 
@@ -207,7 +207,7 @@ function ReplyComposer({
                 From <span className="font-medium">{eaccount}</span>
               </p>
               <p>
-                CC: <span className="font-medium">founders@magnihq.com</span>
+                CC: <span className="font-medium">founders@magnihq.com, jerry.zhu@magnihq.com</span>
               </p>
               <p className="text-[11px] text-gray-400 mt-2">
                 Drafted by: {userEmail}

@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
       eaccount: parsed.eaccount,
       subject: parsed.subject,
       body: { html: parsed.body },
-      cc_address_email_list: "founders@magnihq.com",
+      cc_address_email_list: "founders@magnihq.com,jerry.zhu@magnihq.com",
     });
 
     // Audit log: who sent it, which inbox, to whom, reply ID.
