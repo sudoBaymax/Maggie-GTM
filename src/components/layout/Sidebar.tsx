@@ -5,17 +5,10 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import {
-  LayoutDashboard,
-  Zap,
-  MessageSquare,
-  BookOpen,
-  Inbox,
-  Users,
-  Megaphone,
-  BarChart3,
-  Database,
-  FileText,
-  Film,
+  Home,
+  Kanban,
+  Mail,
+  Users2,
   Plug,
   Settings,
   LogOut,
@@ -25,17 +18,10 @@ import {
 import { useState } from "react";
 
 const navItems = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/command-center", label: "Command Center", icon: Zap },
-  { href: "/agent", label: "Maggie Agent", icon: MessageSquare },
-  { href: "/onboarding", label: "Get Started", icon: BookOpen },
-  { href: "/inbox", label: "Maggie Inbox", icon: Inbox },
-  { href: "/leads", label: "Leads", icon: Users },
-  { href: "/campaigns", label: "Campaigns", icon: Megaphone },
-  { href: "/data", label: "Live Data", icon: Database },
-  { href: "/statistics", label: "Statistics", icon: BarChart3 },
-  { href: "/videos", label: "Videos", icon: Film },
-  { href: "/content", label: "Content", icon: FileText },
+  { href: "/dashboard", label: "Home", icon: Home },
+  { href: "/crm", label: "CRM", icon: Kanban },
+  { href: "/email", label: "Email", icon: Mail },
+  { href: "/linkedin", label: "LinkedIn", icon: Users2 },
   { href: "/connectors", label: "Connectors", icon: Plug },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

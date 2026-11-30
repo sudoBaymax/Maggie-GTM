@@ -105,7 +105,11 @@ function encryptFields(
 
 /**
  * Decrypt fields in a result object.
+ * If decryption fails (wrong key, corrupted data), mark the field with a
+ * sentinel so callers can show "Re-enter this key" instead of crashing.
  */
+export const DECRYPTION_FAILED = "__DECRYPTION_FAILED__";
+
 function decryptFields(
   fields: EncryptedFieldDef[],
   record: Record<string, unknown>,
@@ -116,7 +120,11 @@ function decryptFields(
     const value = result[f.field];
     if (typeof value === "string") {
       const ctx: CryptoContext = { table: f.table, column: f.column, ownerId };
-      result[f.field] = decrypt(value, ctx);
+      try {
+        result[f.field] = decrypt(value, ctx);
+      } catch {
+        result[f.field] = DECRYPTION_FAILED;
+      }
     }
   }
   return result;
