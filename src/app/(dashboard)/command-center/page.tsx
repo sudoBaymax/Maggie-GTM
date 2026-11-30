@@ -1,35 +1,72 @@
 "use client";
 
 import { useState } from "react";
-import { RefreshCw, Loader2, Zap } from "lucide-react";
+import { Loader2, Zap } from "lucide-react";
 
 export default function CommandCenterPage() {
   const [data, setData] = useState<Record<string, unknown> | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [analysis, setAnalysis] = useState<string | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [loadingData, setLoadingData] = useState(false);
+  const [loadingAnalysis, setLoadingAnalysis] = useState(false);
   const [lastFetched, setLastFetched] = useState<string | null>(null);
 
-  const fetchAnalysis = async () => {
-    setLoading(true);
+  const fetchBriefing = async () => {
+    setLoadingData(true);
+    setLoadingAnalysis(false);
+    setAnalysis(null);
+    setAnalysisError(null);
+    setData(null);
+
+    // Phase 1: fetch raw data (fast — no Claude call)
+    let rawData: Record<string, unknown> | null = null;
     try {
       const res = await fetch("/api/command-center");
       const text = await res.text();
-      let json;
       try {
-        json = JSON.parse(text);
+        rawData = JSON.parse(text);
       } catch {
-        json = { error: `Server error (${res.status}): ${text.slice(0, 150)}` };
+        rawData = { error: `Server error (${res.status}): ${text.slice(0, 150)}` };
       }
-      setData(json);
+      setData(rawData);
       setLastFetched(new Date().toLocaleTimeString());
     } catch (err) {
       setData({ error: err instanceof Error ? err.message : "Failed to load" });
-    } finally {
-      setLoading(false);
+      setLoadingData(false);
+      return;
+    }
+    setLoadingData(false);
+
+    // Phase 2: send data to Claude for analysis (separate request)
+    if (rawData && !rawData.error) {
+      setLoadingAnalysis(true);
+      try {
+        const res = await fetch("/api/command-center/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(rawData),
+        });
+        const text = await res.text();
+        let json;
+        try {
+          json = JSON.parse(text);
+        } catch {
+          json = { analysisError: `Server error (${res.status}): ${text.slice(0, 150)}` };
+        }
+        if (json.analysis) {
+          setAnalysis(json.analysis);
+        }
+        if (json.analysisError) {
+          setAnalysisError(json.analysisError);
+        }
+      } catch (err) {
+        setAnalysisError(err instanceof Error ? err.message : "Analysis failed");
+      }
+      setLoadingAnalysis(false);
     }
   };
 
-  const analysis = data?.analysis as string | null;
-  const analysisError = data?.analysisError as string | null;
+  const loading = loadingData || loadingAnalysis;
   const errors = data?.errors as string[] | null;
 
   return (
@@ -44,7 +81,7 @@ export default function CommandCenterPage() {
           </p>
         </div>
         <button
-          onClick={fetchAnalysis}
+          onClick={fetchBriefing}
           disabled={loading}
           className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium bg-black text-white rounded-md hover:bg-gray-900 disabled:opacity-50"
         >
@@ -53,7 +90,7 @@ export default function CommandCenterPage() {
           ) : (
             <Zap className="w-3.5 h-3.5" />
           )}
-          {loading ? "Analyzing..." : "Get Briefing"}
+          {loadingData ? "Fetching data..." : loadingAnalysis ? "Analyzing..." : "Get Briefing"}
         </button>
       </div>
 
@@ -70,13 +107,11 @@ export default function CommandCenterPage() {
         </div>
       )}
 
-      {loading && (
+      {loadingData && (
         <div className="text-center py-20">
           <Loader2 className="w-6 h-6 animate-spin mx-auto mb-3 text-gray-400" />
-          <p className="text-[13px] text-gray-500">
-            Fetching live data and running AI analysis...
-          </p>
-          <p className="text-xs text-gray-300 mt-1">This takes 10-20 seconds</p>
+          <p className="text-[13px] text-gray-500">Fetching live data...</p>
+          <p className="text-xs text-gray-300 mt-1">Pulling from Instantly + HubSpot</p>
         </div>
       )}
 
@@ -92,6 +127,14 @@ export default function CommandCenterPage() {
       {analysisError && (
         <div className="mb-4 p-3 bg-red-50 border border-red-100 rounded-md">
           <p className="text-[13px] text-red-700">{analysisError}</p>
+        </div>
+      )}
+
+      {loadingAnalysis && !analysis && (
+        <div className="mb-4 p-3 bg-gray-50 border border-gray-100 rounded-md text-center">
+          <Loader2 className="w-4 h-4 animate-spin mx-auto mb-2 text-gray-400" />
+          <p className="text-[13px] text-gray-500">Running AI analysis...</p>
+          <p className="text-xs text-gray-300 mt-0.5">This takes 5-15 seconds</p>
         </div>
       )}
 
@@ -144,7 +187,7 @@ export default function CommandCenterPage() {
         </div>
       )}
 
-      {data && !analysis && !analysisError && !loading && (
+      {data && !analysis && !loadingAnalysis && !loadingData && (
         <div className="border border-gray-100 rounded-md p-4">
           <h3 className="text-sm font-medium text-gray-700 mb-2">Raw Data (no AI analysis)</h3>
           <pre className="text-[10px] text-gray-500 font-mono overflow-x-auto max-h-96">

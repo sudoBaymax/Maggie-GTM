@@ -12,7 +12,7 @@ import {
  */
 
 const BASE = "https://api.hubapi.com";
-const TIMEOUT = 10000;
+const TIMEOUT = 5000;
 
 export class HubSpotAuthError extends Error {
   constructor(message: string) {
