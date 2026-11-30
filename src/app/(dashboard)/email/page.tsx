@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Mail,
   ExternalLink,
@@ -192,6 +192,21 @@ function DomainsPanel({
   onClose: () => void;
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Focus the panel on mount and add a document-level Escape listener
+  useEffect(() => {
+    panelRef.current?.focus();
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
 
   function toggle(domain: string) {
     setExpanded((prev) => {
@@ -203,8 +218,19 @@ function DomainsPanel({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/40">
-      <div className="bg-white rounded-md border border-gray-200 w-full max-w-2xl max-h-[70vh] flex flex-col">
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/40"
+      onClick={(e) => {
+        // Close only when clicking the backdrop itself, not the panel content
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="bg-white rounded-md border border-gray-200 w-full max-w-2xl max-h-[70vh] flex flex-col outline-none"
+      >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-gray-100">
           <div>

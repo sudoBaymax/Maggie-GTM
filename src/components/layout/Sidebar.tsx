@@ -32,6 +32,16 @@ export default function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
 
   return (
+    <>
+    {/* Spacer: occupies space in the flex layout so main content shifts when
+        the sidebar collapses. The actual sidebar is position:fixed and overlays
+        this spacer. */}
+    <div
+      className={`shrink-0 transition-all duration-200 ${
+        collapsed ? "w-16" : "w-56"
+      }`}
+      aria-hidden="true"
+    />
     <aside
       className={`fixed left-0 top-0 h-full bg-[#111] text-white flex flex-col transition-all duration-200 z-50 ${
         collapsed ? "w-16" : "w-56"
@@ -113,5 +123,6 @@ export default function Sidebar() {
         </div>
       </div>
     </aside>
+    </>
   );
 }
