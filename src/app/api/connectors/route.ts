@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { requireAdmin } from "@/lib/authorize";
 import { prisma } from "@/lib/prisma";
+import { DECRYPTION_FAILED } from "@/lib/prisma-encryption";
 import { z } from "zod";
 
 /**
@@ -13,19 +14,51 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const connectors = await prisma.connector.findMany({
-    orderBy: { createdAt: "asc" },
-    select: {
-      id: true,
-      connectorType: true,
-      status: true,
-      account: true,
-      config: true,
-      errorMessage: true,
-      connectedAt: true,
-      lastSyncAt: true,
-      // never expose apiKey to the frontend
-    },
+  let connectors;
+  try {
+    connectors = await prisma.connector.findMany({
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        connectorType: true,
+        status: true,
+        account: true,
+        config: true,
+        errorMessage: true,
+        connectedAt: true,
+        lastSyncAt: true,
+        apiKey: true,
+      },
+    });
+  } catch {
+    // If the entire query fails (e.g. all rows have bad encryption),
+    // fall back to a raw query that skips decryption
+    connectors = await prisma.connector.findMany({
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        connectorType: true,
+        status: true,
+        account: true,
+        config: true,
+        errorMessage: true,
+        connectedAt: true,
+        lastSyncAt: true,
+      },
+    });
+  }
+
+  // Surface decryption failures as a status message; never send apiKey to client
+  const sanitized = connectors.map((c) => {
+    const { apiKey, ...rest } = c as Record<string, unknown>;
+    if (apiKey === DECRYPTION_FAILED) {
+      return {
+        ...rest,
+        status: "ERROR",
+        errorMessage: "Encryption key mismatch — reconnect this integration to fix it",
+      };
+    }
+    return rest;
   });
 
   // Also check Gmail connection status from the dedicated table
@@ -34,7 +67,7 @@ export async function GET() {
     select: { email: true, connectedAt: true, lastSyncAt: true },
   });
 
-  return NextResponse.json({ connectors, gmailConnection });
+  return NextResponse.json({ connectors: sanitized, gmailConnection });
 }
 
 const connectSchema = z.object({

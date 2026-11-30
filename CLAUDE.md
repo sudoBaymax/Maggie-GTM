@@ -505,6 +505,8 @@ Read the full diff as a strict reviewer would:
 
 ## 16. Domain context (know the business you're building for)
 
+- **Product scope (v2, lean dashboard):** `docs/rebuild-spec.md` defines the only pages Maggie has (Home, CRM, Email, LinkedIn, Connectors, Settings) and the build order. Do not add pages or features outside it without Joseph's OK.
+- **Full outreach strategy and stack integration playbook:** `docs/gtm-playbook.md`. Read it before any GTM feature, connector or metric work. When a feature doesn't serve its goal (decision-maker meetings booked), say so in the plan.
 - **Magni** (magnihq.com, YC W27) optimizes AI inference (makes models run faster/cheaper on the same GPUs). Maggie GTM supports its outbound sales.
 - **Channels:** cold email (high-volume email runs separately through Instantly on secondary domains; Maggie's Gmail sending is low-volume and must protect `magnihq.com`), LinkedIn (via Aimfox; LinkedIn has no official messaging API), personalized video, and calls.
 - **Primary domain protection:** `magnihq.com` is the company's real domain. Treat its sending reputation as a critical asset: strict low caps, sender opt-in, bounce monitoring.
