@@ -67,6 +67,26 @@ export const LeadSchema = z.object({
   lead_status: z.unknown().optional(),
 }).passthrough();
 
+/**
+ * Sending status response from GET /api/v2/campaigns/{id}/sending-status?with_ai_summary=true
+ * Source: https://developer.instantly.ai/api-reference/campaign/get-campaign-sending-status
+ * Verified: 2026-11-30
+ */
+export const SendingStatusSummarySchema = z.object({
+  status: z.string().nullable().optional(),
+  status_message: z.string().nullable().optional(),
+  issue_started_at: z.string().nullable().optional(),
+  last_healthy_send_at: z.string().nullable().optional(),
+  ai_summary: z.string().nullable().optional(),
+}).passthrough();
+
+export const SendingStatusResponseSchema = z.object({
+  diagnostics: z.unknown().nullable().optional(),
+  summary: SendingStatusSummarySchema.nullable().optional(),
+}).passthrough();
+
+export type SendingStatusResponse = z.infer<typeof SendingStatusResponseSchema>;
+
 export type Campaign = z.infer<typeof CampaignSchema>;
 export type CampaignAnalytics = z.infer<typeof CampaignAnalyticsSchema>;
 export type Account = z.infer<typeof AccountSchema>;
