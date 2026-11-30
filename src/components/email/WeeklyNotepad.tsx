@@ -68,9 +68,8 @@ export default function WeeklyNotepad() {
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Track the latest body value for the save closure
   const bodyRef = useRef(body);
-  bodyRef.current = body;
+  useEffect(() => { bodyRef.current = body; }, [body]);
 
   // ----- Fetch -----
   useEffect(() => {
