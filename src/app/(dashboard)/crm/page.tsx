@@ -107,7 +107,7 @@ export default function CrmPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now()); // for "updated Xs ago" live display
+  const [now, setNow] = useState(() => Date.now()); // for "updated Xs ago" live display
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -134,9 +134,11 @@ export default function CrmPage() {
   }, []);
 
   // Initial fetch
+  /* eslint-disable react-hooks/set-state-in-effect -- mount-time data fetch */
   useEffect(() => {
     void fetchDeals();
   }, [fetchDeals]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Auto-refresh every 2 minutes while the tab is visible
   useEffect(() => {
