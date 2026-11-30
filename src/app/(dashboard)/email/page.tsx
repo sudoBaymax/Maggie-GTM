@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useSession } from "next-auth/react";
 import {
   Mail,
   ExternalLink,
@@ -14,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import WeeklyNotepad from "@/components/email/WeeklyNotepad";
+import InboxPanel from "@/components/email/InboxPanel";
 
 // ---------------------------------------------------------------------------
 // Types (mirrors the API responses, never imports server modules)
@@ -356,6 +358,8 @@ function dateRangeToParams(range: DateRange): string {
 }
 
 export default function EmailPage() {
+  const { data: sessionData } = useSession();
+  const userEmail = sessionData?.user?.email ?? "";
   const [data, setData] = useState<EmailData | null>(null);
   const [summaryData, setSummaryData] = useState<SummaryData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -728,14 +732,17 @@ export default function EmailPage() {
         <DomainsPanel domains={domains} onClose={() => setShowPanel(false)} />
       )}
 
+      {/* ---- 4.4 Replies to answer ---- */}
+      <InboxPanel userEmail={userEmail} />
+
       {/* Weekly notepad */}
       <WeeklyNotepad />
 
-      {/* Placeholder for future sections */}
+      {/* Placeholder for advanced analytics */}
       <div className="text-center py-10 border border-gray-100 rounded-md bg-white">
         <Mail className="w-6 h-6 mx-auto mb-2 text-gray-200" />
         <p className="text-[12px] text-gray-400">
-          Replies to answer and advanced analytics coming in PRs #3, #8
+          Advanced analytics coming in PR #8
         </p>
       </div>
     </div>
