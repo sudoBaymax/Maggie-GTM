@@ -34,6 +34,12 @@ interface ConnectorState {
   lastSyncAt?: string;
 }
 
+/**
+ * Full list of all connector definitions. Backend validation functions exist for
+ * all types; the UI only displays the subset listed in VISIBLE_CONNECTOR_TYPES.
+ * Per docs/rebuild-spec.md section 6: show Instantly, HubSpot, Gmail, LinkedIn
+ * sheet token. Hide the rest until they are actively used.
+ */
 const CONNECTOR_DEFS: ConnectorDef[] = [
   {
     type: "gmail",
@@ -62,6 +68,16 @@ const CONNECTOR_DEFS: ConnectorDef[] = [
     authType: "oauth_or_apikey",
     apiKeyLabel: "Service Key or Private App Token",
     apiKeyPlaceholder: "Paste your HubSpot service key or private app token",
+  },
+  {
+    type: "linkedin-token",
+    name: "LinkedIn Sheet Token",
+    description: "Write token for the LinkedIn outreach tracking sheet",
+    category: "outreach",
+    icon: "Li",
+    authType: "apikey",
+    apiKeyLabel: "LinkedIn Sheet Token",
+    apiKeyPlaceholder: "Enter your LinkedIn sheet write token",
   },
   {
     type: "linkedin-sales-nav",
@@ -194,14 +210,34 @@ const CONNECTOR_DEFS: ConnectorDef[] = [
   },
 ];
 
+/**
+ * Only these connector types are shown on the Connectors page.
+ * Per docs/rebuild-spec.md section 6: Instantly, HubSpot, Gmail, LinkedIn sheet token.
+ * All other definitions remain for backend validation but are hidden from the UI.
+ */
+const VISIBLE_CONNECTOR_TYPES = new Set([
+  "gmail",
+  "instantly",
+  "hubspot",
+  "linkedin-token",
+]);
+
+/** Visible connector definitions (filtered from CONNECTOR_DEFS). */
+const VISIBLE_CONNECTORS = CONNECTOR_DEFS.filter((d) =>
+  VISIBLE_CONNECTOR_TYPES.has(d.type)
+);
+
+/** Category tabs derived from visible connectors only. */
 const categories = [
   { key: "all", label: "All" },
-  { key: "email", label: "Email" },
-  { key: "crm", label: "CRM" },
-  { key: "outreach", label: "Outreach" },
-  { key: "ai", label: "AI" },
-  { key: "mcp", label: "MCP" },
-  { key: "analytics", label: "Analytics" },
+  ...Array.from(
+    new Map(
+      VISIBLE_CONNECTORS.map((d) => [
+        d.category,
+        { key: d.category, label: d.category.charAt(0).toUpperCase() + d.category.slice(1) },
+      ])
+    ).values()
+  ),
 ];
 
 function StatusBadge({ status }: { status: ConnectorStatus }) {
@@ -358,11 +394,11 @@ export default function ConnectorsPage() {
 
   const filtered =
     activeCategory === "all"
-      ? CONNECTOR_DEFS
-      : CONNECTOR_DEFS.filter((c) => c.category === activeCategory);
+      ? VISIBLE_CONNECTORS
+      : VISIBLE_CONNECTORS.filter((c) => c.category === activeCategory);
 
-  const connectedCount = Object.values(states).filter(
-    (s) => s.status === "CONNECTED"
+  const connectedCount = VISIBLE_CONNECTORS.filter(
+    (d) => states[d.type]?.status === "CONNECTED"
   ).length;
 
   return (
@@ -370,7 +406,7 @@ export default function ConnectorsPage() {
       <div className="mb-6">
         <h1 className="text-lg font-medium text-gray-900">Connectors</h1>
         <p className="text-xs text-gray-400 mt-0.5">
-          {loading ? "Loading..." : `${connectedCount} of ${CONNECTOR_DEFS.length} connected`}
+          {loading ? "Loading..." : `${connectedCount} of ${VISIBLE_CONNECTORS.length} connected`}
         </p>
       </div>
 
@@ -599,19 +635,7 @@ export default function ConnectorsPage() {
         );
       })()}
 
-      {(activeCategory === "all" || activeCategory === "mcp") && (
-        <div className="mt-8 p-4 bg-gray-50 rounded-md border border-gray-100">
-          <p className="text-[13px] font-medium text-gray-700 mb-1">
-            What are MCP Servers?
-          </p>
-          <p className="text-xs text-gray-400 leading-relaxed">
-            MCP (Model Context Protocol) servers let Claude access Maggie data
-            directly in your conversations. Once connected, you can ask Claude
-            to check your email stats, update HubSpot contacts, or draft
-            campaign emails without leaving your chat.
-          </p>
-        </div>
-      )}
+      {/* MCP info box hidden: MCP connectors are not visible in the current spec */}
     </div>
   );
 }
