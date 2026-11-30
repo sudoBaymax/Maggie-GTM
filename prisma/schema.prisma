@@ -471,3 +471,18 @@ model SendLimit {
 
   @@map("send_limits")
 }
+
+// ============================================
+// WEEKLY NOTES (Email tab notepad)
+// ============================================
+
+model WeeklyNote {
+  id        String   @id @default(cuid())
+  weekStart DateTime @unique @db.Date
+  body      String   @default("")
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@map("weekly_notes")
+}
