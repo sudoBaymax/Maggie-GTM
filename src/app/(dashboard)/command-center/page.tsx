@@ -37,7 +37,7 @@ export default function CommandCenterPage() {
     }
     setLoadingData(false);
 
-    // Phase 2: send data to Claude for analysis (separate request)
+    // Phase 2: stream Claude analysis (SSE keeps the connection alive)
     if (rawData && !rawData.error) {
       setLoadingAnalysis(true);
       try {
@@ -46,19 +46,46 @@ export default function CommandCenterPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(rawData),
         });
-        const text = await res.text();
-        let json;
-        try {
-          json = JSON.parse(text);
-        } catch {
-          json = { analysisError: `Server error (${res.status}): ${text.slice(0, 150)}` };
+
+        // If we got JSON back, it's an error response (not a stream)
+        const contentType = res.headers.get("content-type") || "";
+        if (contentType.includes("application/json")) {
+          const json = await res.json();
+          if (json.analysisError) setAnalysisError(json.analysisError);
+          setLoadingAnalysis(false);
+          return;
         }
-        if (json.analysis) {
-          setAnalysis(json.analysis);
+
+        // Read the SSE stream and extract text deltas
+        const reader = res.body?.getReader();
+        if (!reader) { setAnalysisError("No stream"); setLoadingAnalysis(false); return; }
+
+        const decoder = new TextDecoder();
+        let fullText = "";
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          // Parse SSE events from the buffer
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            if (!line.startsWith("data: ")) continue;
+            const payload = line.slice(6).trim();
+            if (payload === "[DONE]") continue;
+            try {
+              const evt = JSON.parse(payload);
+              if (evt.type === "content_block_delta" && evt.delta?.text) {
+                fullText += evt.delta.text;
+                setAnalysis(fullText);
+              }
+            } catch { /* skip non-JSON lines */ }
+          }
         }
-        if (json.analysisError) {
-          setAnalysisError(json.analysisError);
-        }
+        if (!fullText) setAnalysisError("No analysis returned");
       } catch (err) {
         setAnalysisError(err instanceof Error ? err.message : "Analysis failed");
       }
