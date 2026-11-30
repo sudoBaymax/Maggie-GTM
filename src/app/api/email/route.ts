@@ -103,12 +103,10 @@ export async function GET(req: NextRequest) {
       if (a.email) inboxEmails.add(a.email);
     }
   } else {
-    // Fallback: extract from campaign email_list fields
     for (const c of allCampaigns) {
-      const list = (c as Record<string, unknown>).email_list;
-      if (Array.isArray(list)) {
-        for (const email of list) {
-          if (typeof email === "string") inboxEmails.add(email);
+      if (c.email_list) {
+        for (const email of c.email_list) {
+          inboxEmails.add(email);
         }
       }
     }
@@ -121,7 +119,7 @@ export async function GET(req: NextRequest) {
   // Build daily totals (date-filtered) if daily data is available
   let dailySent = 0;
   let dailyContacted = 0;
-  const dailyBounced = 0; // daily analytics may not have bounced; fall back to all-time
+  let dailyBounced = 0;
   let dailyReplies = 0;
   let dailyAutoReplies = 0;
   let dailyOpportunities = 0;
@@ -130,6 +128,7 @@ export async function GET(req: NextRequest) {
   for (const d of dailyAnalytics) {
     dailySent += d.sent ?? 0;
     dailyContacted += d.contacted ?? 0;
+    dailyBounced += d.bounced ?? 0;
     dailyReplies += d.unique_replies ?? 0;
     dailyAutoReplies += d.unique_replies_automatic ?? 0;
     dailyOpportunities += d.unique_opportunities ?? d.opportunities ?? 0;
@@ -176,10 +175,8 @@ export async function GET(req: NextRequest) {
     positiveReplyRate: contacted > 0 ? (opportunities / contacted) * 100 : 0,
     inboxCount: inboxEmails.size,
     domainCount: domainSet.size,
-    inboxesHealthy: accounts.filter((a) => {
-      const s = String(a.status ?? "").toLowerCase();
-      return s !== "error" && s !== "paused" && s !== "suspended" && s !== "disabled";
-    }).length,
+    // Instantly account status: 1=active, 2=paused, 3=error, negative=failures
+    inboxesHealthy: accounts.filter((a) => a.status === 1).length,
     hasDailyData,
   };
 
@@ -203,20 +200,21 @@ export async function GET(req: NextRequest) {
     });
 
   // Build account/inbox list — from API or fallback from campaign email_list
+  // warmup_status: 0=off, 1=active, -1=error, -2=paused, -3=disabled
   const accountList = accounts.length > 0
     ? accounts.filter((a) => a.email).map((a) => ({
         email: a.email!,
-        status: a.status,
-        warmupStatus: a.warmup_status,
-        warmupEnabled: a.warmup_enabled,
-        dailyLimit: a.daily_limit,
+        status: a.status ?? null,
+        warmupActive: a.warmup_status === 1,
+        warmupStatus: a.warmup_status ?? null,
+        dailyLimit: a.daily_limit ?? null,
       }))
     : Array.from(inboxEmails).map((email) => ({
         email,
-        status: "unknown" as unknown,
-        warmupStatus: null as unknown,
-        warmupEnabled: null as unknown,
-        dailyLimit: null as unknown,
+        status: null as number | null,
+        warmupActive: false,
+        warmupStatus: null as number | null,
+        dailyLimit: null as number | null,
       }));
 
   return NextResponse.json({

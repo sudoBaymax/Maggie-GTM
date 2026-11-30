@@ -316,7 +316,9 @@ function StageColumn({ stage }: { stage: StageGroup }) {
 
 function DealCardComponent({ deal }: { deal: DealCard }) {
   const amount = formatAmount(deal.amount);
-  const daysInStage = daysSince(deal.hs_lastmodifieddate);
+  // hs_lastmodifieddate tracks any deal edit, not stage entry.
+  // Label honestly until we fetch hs_v2_date_entered_{stageId}.
+  const daysSinceActivity = daysSince(deal.hs_lastmodifieddate);
 
   return (
     <a
@@ -349,15 +351,15 @@ function DealCardComponent({ deal }: { deal: DealCard }) {
         ) : (
           <span />
         )}
-        {daysInStage !== null && (
+        {daysSinceActivity !== null && (
           <span
             className={`text-[10px] ${
-              daysInStage > 14
+              daysSinceActivity > 14
                 ? "text-amber-500"
                 : "text-gray-400"
             }`}
           >
-            {daysInStage}d in stage
+            {daysSinceActivity}d since activity
           </span>
         )}
       </div>

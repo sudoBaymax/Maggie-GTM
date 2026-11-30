@@ -48,10 +48,10 @@ interface Totals {
 
 interface AccountRow {
   email: string;
-  status: unknown;
-  warmupStatus: unknown;
-  warmupEnabled: unknown;
-  dailyLimit: unknown;
+  status: number | null;
+  warmupActive: boolean;
+  warmupStatus: number | null;
+  dailyLimit: number | null;
 }
 
 interface EmailData {
@@ -257,16 +257,13 @@ function DomainsPanel({
               {expanded.has(d.domain) && (
                 <div className="border-t border-gray-50">
                   {d.inboxes.map((inbox) => {
-                    const warmupOn =
-                      inbox.warmupEnabled === true ||
-                      inbox.warmupEnabled === "true" ||
-                      inbox.warmupEnabled === 1;
-                    const statusStr = String(inbox.status ?? "").toLowerCase();
-                    const hasError =
-                      statusStr === "error" ||
-                      statusStr === "paused" ||
-                      statusStr === "suspended" ||
-                      statusStr === "disabled";
+                    // status: 1=active, 2=paused, 3=error, negative=failures
+                    const hasError = inbox.status !== null && inbox.status !== 1;
+                    const statusLabel = inbox.status === 1 ? "Active"
+                      : inbox.status === 2 ? "Paused"
+                      : inbox.status === 3 ? "Error"
+                      : inbox.status !== null ? `Status ${inbox.status}`
+                      : "Unknown";
                     return (
                       <div
                         key={inbox.email}
@@ -279,18 +276,18 @@ function DomainsPanel({
                           {inbox.email}
                         </span>
                         <span className="text-gray-400 shrink-0">
-                          Limit: {String(inbox.dailyLimit ?? "?")}
+                          Limit: {inbox.dailyLimit ?? "?"}
                         </span>
                         <span
                           className={`shrink-0 ${
-                            warmupOn ? "text-emerald-600" : "text-gray-300"
+                            inbox.warmupActive ? "text-emerald-600" : "text-gray-300"
                           }`}
                         >
-                          {warmupOn ? "Warmup ON" : "Warmup OFF"}
+                          {inbox.warmupActive ? "Warmup ON" : "Warmup OFF"}
                         </span>
                         {hasError && (
                           <span className="text-red-600 font-medium shrink-0">
-                            {String(inbox.status)}
+                            {statusLabel}
                           </span>
                         )}
                       </div>

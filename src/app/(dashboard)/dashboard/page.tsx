@@ -198,10 +198,9 @@ export default function DashboardPage() {
         <div className="rounded-md border border-gray-100 p-4">
           <h2 className="text-sm font-medium text-gray-900 mb-3">Quick Actions</h2>
           <div className="space-y-2">
-            <QuickLink href="/command-center" label="Get AI Briefing" desc="What to focus on today" />
-            <QuickLink href="/agent" label="Ask Maggie" desc="Chat with live data context" />
-            <QuickLink href="/data" label="View Full Data" desc="Instantly + HubSpot details" />
-            <QuickLink href="/campaigns/launch" label="Launch Campaign" desc="Upload leads + send" />
+            <QuickLink href="/email" label="Email Dashboard" desc="Instantly metrics + replies" />
+            <QuickLink href="/crm" label="CRM Pipeline" desc="All deals in HubSpot" />
+            <QuickLink href="/linkedin" label="LinkedIn Data" desc="Weekly outreach metrics" />
             <QuickLink href="/connectors" label="Manage Connectors" desc="Connect your tools" />
           </div>
 

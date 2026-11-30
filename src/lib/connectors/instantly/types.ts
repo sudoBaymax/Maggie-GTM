@@ -11,6 +11,7 @@ export const CampaignSchema = z.object({
   daily_limit: z.number().optional(),
   timestamp_created: z.string().optional(),
   timestamp_updated: z.string().optional(),
+  email_list: z.array(z.string()).optional(),
 }).passthrough();
 
 export const CampaignAnalyticsSchema = z.object({
@@ -34,12 +35,16 @@ export const CampaignAnalyticsSchema = z.object({
   total_opportunity_value: z.number().optional(),
 }).passthrough();
 
+/**
+ * Instantly account status: 1=active, 2=paused, 3=error, -1/-2/-3=failures
+ * warmup_status: 0=off, 1=active, -1=error, -2=paused, -3=disabled
+ * Source: https://developer.instantly.ai/api-reference/account/list-account (2026-11-30)
+ */
 export const AccountSchema = z.object({
   email: z.string().optional(),
-  status: z.unknown().optional(),
-  warmup_status: z.unknown().optional(),
-  warmup_enabled: z.unknown().optional(),
-  daily_limit: z.unknown().optional(),
+  status: z.number().optional(),
+  warmup_status: z.number().optional(),
+  daily_limit: z.number().nullable().optional(),
   provider_code: z.string().optional(),
   first_name: z.string().optional(),
   last_name: z.string().optional(),
@@ -50,6 +55,7 @@ export const DailyAnalyticsSchema = z.object({
   sent: z.number().optional(),
   contacted: z.number().optional(),
   new_leads_contacted: z.number().optional(),
+  bounced: z.number().optional(),
   replies: z.number().optional(),
   unique_replies: z.number().optional(),
   replies_automatic: z.number().optional(),
