@@ -154,6 +154,85 @@ export const ReplyRequestSchema = z.object({
 
 export type ReplyRequest = z.infer<typeof ReplyRequestSchema>;
 
+/**
+ * Per-step, per-variant analytics from GET /api/v2/campaigns/analytics/steps
+ * Source: https://developer.instantly.ai/api-reference/campaign/get-campaign-steps-analytics
+ * Verified: 2026-11-30
+ */
+export const CampaignStepAnalyticsSchema = z.object({
+  step: z.string().nullable().optional(),
+  variant: z.string().nullable().optional(),
+  sent: z.number().optional(),
+  opened: z.number().optional(),
+  unique_opened: z.number().optional(),
+  replies: z.number().optional(),
+  unique_replies: z.number().optional(),
+  replies_automatic: z.number().optional(),
+  unique_replies_automatic: z.number().optional(),
+  clicks: z.number().optional(),
+  unique_clicks: z.number().optional(),
+  opportunities: z.number().optional(),
+  unique_opportunities: z.number().optional(),
+}).passthrough();
+
+export type CampaignStepAnalytics = z.infer<typeof CampaignStepAnalyticsSchema>;
+
+/**
+ * Per-account, per-day analytics from GET /api/v2/accounts/analytics/daily
+ * Source: https://developer.instantly.ai/api-reference/account/get-daily-account-analytics
+ * Verified: 2026-11-30
+ */
+export const AccountDailyAnalyticsSchema = z.object({
+  date: z.string().optional(),
+  email_account: z.string().optional(),
+  sent: z.number().optional(),
+  bounced: z.number().optional(),
+  contacted: z.number().optional(),
+  new_leads_contacted: z.number().optional(),
+  opened: z.number().optional(),
+  unique_opened: z.number().optional(),
+  replies: z.number().optional(),
+  unique_replies: z.number().optional(),
+  replies_automatic: z.number().optional(),
+  unique_replies_automatic: z.number().optional(),
+  clicks: z.number().optional(),
+  unique_clicks: z.number().optional(),
+}).passthrough();
+
+export type AccountDailyAnalytics = z.infer<typeof AccountDailyAnalyticsSchema>;
+
+/**
+ * Warmup aggregate data per account from POST /api/v2/accounts/warmup-analytics
+ * Source: https://developer.instantly.ai/api-reference/account/get-warmup-analytics
+ * Verified: 2026-11-30
+ */
+export const WarmupAggregateSchema = z.object({
+  sent: z.number().optional(),
+  received: z.number().optional(),
+  landed_inbox: z.number().optional(),
+  landed_spam: z.number().optional(),
+  health_score_label: z.string().optional(),
+  health_score: z.number().optional(),
+}).passthrough();
+
+export type WarmupAggregate = z.infer<typeof WarmupAggregateSchema>;
+
+/**
+ * Full warmup analytics response shape.
+ * email_date_data is per-email per-day; aggregate_data is per-email totals.
+ */
+export const WarmupAnalyticsResponseSchema = z.object({
+  email_date_data: z.record(z.string(), z.record(z.string(), z.object({
+    sent: z.number().optional(),
+    landed_inbox: z.number().optional(),
+    landed_spam: z.number().optional(),
+    received: z.number().optional(),
+  }).passthrough())).optional(),
+  aggregate_data: z.record(z.string(), WarmupAggregateSchema).optional(),
+}).passthrough();
+
+export type WarmupAnalyticsResponse = z.infer<typeof WarmupAnalyticsResponseSchema>;
+
 export type Campaign = z.infer<typeof CampaignSchema>;
 export type CampaignAnalytics = z.infer<typeof CampaignAnalyticsSchema>;
 export type Account = z.infer<typeof AccountSchema>;
