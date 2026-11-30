@@ -138,29 +138,28 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  const connector = await prisma.connector.findUnique({
-    where: { connectorType },
-  });
-
-  if (!connector) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
-  await prisma.connector.update({
+  // Use updateMany to avoid triggering decryption on findUnique
+  // (the old key may have been encrypted with a different ENCRYPTION_KEY)
+  const result = await prisma.connector.updateMany({
     where: { connectorType },
     data: {
       status: "DISCONNECTED",
       apiKey: null,
+      oauthToken: null,
       errorMessage: null,
     },
   });
+
+  if (result.count === 0) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
 
   await prisma.activityLog.create({
     data: {
       userId: session!.user.id,
       action: "DISCONNECT_TOOL",
       entityType: "Connector",
-      entityId: connector.id,
+      entityId: connectorType,
       metadata: { type: connectorType },
     },
   });
