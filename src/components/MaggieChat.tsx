@@ -47,11 +47,11 @@ export default function MaggieChat() {
   const [includeData, setIncludeData] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- load from localStorage on mount
   useEffect(() => {
     const loaded = loadChats();
     setChats(loaded);
     if (loaded.length > 0) setActiveChatId(loaded[0].id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
