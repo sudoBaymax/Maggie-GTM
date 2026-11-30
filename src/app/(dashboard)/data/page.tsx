@@ -26,13 +26,21 @@ export default function DataPage() {
     try {
       const res = await fetch(`/api/data?provider=${provider}`);
       const text = await res.text();
-      let data;
+      let parsed;
       try {
-        data = JSON.parse(text);
+        parsed = JSON.parse(text);
       } catch {
-        data = { provider, error: `Server returned non-JSON response (${res.status}): ${text.slice(0, 100)}` };
+        parsed = { error: `Server returned non-JSON response (${res.status}): ${text.slice(0, 100)}` };
       }
-      setData(data);
+      // runSync returns { success, data: {...}, error? }
+      // Unwrap: if it has a data field with the provider data, use that
+      if (parsed.success && parsed.data) {
+        setData({ provider, ...parsed.data });
+      } else if (parsed.error) {
+        setData({ provider, error: parsed.error });
+      } else {
+        setData({ provider, ...parsed });
+      }
     } catch (err) {
       setData({ provider, error: err instanceof Error ? err.message : "Network error" });
     } finally {
