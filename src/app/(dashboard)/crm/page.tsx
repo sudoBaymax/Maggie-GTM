@@ -107,7 +107,7 @@ export default function CrmPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now()); // for "updated Xs ago" live display
+  const [now, setNow] = useState(0); // set by tick effect; avoids prerender instability
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -176,7 +176,9 @@ export default function CrmPage() {
   }, [fetchDeals]);
 
   // Tick the "updated Xs ago" display every 30 seconds
+  /* eslint-disable react-hooks/set-state-in-effect -- timer tick */
   useEffect(() => {
+    setNow(Date.now());
     tickRef.current = setInterval(() => {
       setNow(Date.now());
     }, 30_000);
@@ -184,6 +186,7 @@ export default function CrmPage() {
       if (tickRef.current) clearInterval(tickRef.current);
     };
   }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Sort stages by the spec-defined order
   const orderedStages = data
