@@ -7,6 +7,7 @@ import {
   EmailSchema,
   LeadSchema,
   SendingStatusResponseSchema,
+  ReceivedEmailSchema,
   type Campaign,
   type CampaignAnalytics,
   type Account,
@@ -14,6 +15,8 @@ import {
   type Email,
   type Lead,
   type SendingStatusResponse,
+  type ReceivedEmail,
+  type ReplyRequest,
 } from "./types";
 
 /**
@@ -227,6 +230,121 @@ export async function getCampaignSendingStatus(
   if (!result.success) {
     // Return a best-effort parse rather than crashing
     return { diagnostics: null, summary: null };
+  }
+  return result.data;
+}
+
+/**
+ * GET /api/v2/emails?email_type=received — list received emails (prospect replies).
+ * Rate limit: 20 req/min. Paginated via starting_after.
+ * Source: https://developer.instantly.ai/api-reference/email/list-email (2026-11-30)
+ */
+export async function listReceivedEmails(
+  apiKey: string,
+  opts?: { limit?: number; starting_after?: string; latest_of_thread?: boolean },
+): Promise<{ items: ReceivedEmail[]; nextCursor: string | null }> {
+  const params = new URLSearchParams();
+  params.set("email_type", "received");
+  params.set("limit", String(opts?.limit ?? 50));
+  params.set("sort_order", "desc");
+  if (opts?.starting_after) params.set("starting_after", opts.starting_after);
+  if (opts?.latest_of_thread) params.set("latest_of_thread", "true");
+
+  const res = await fetch(`${BASE}/emails?${params}`, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(TIMEOUT),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    let msg = body.slice(0, 200);
+    try { const j = JSON.parse(body); if (j.message) msg = j.message; } catch { /* ignore */ }
+    throw new InstantlyApiError(res.status, msg);
+  }
+
+  const json = await res.json() as Record<string, unknown>;
+  const rawItems = Array.isArray(json?.items) ? json.items : [];
+
+  // Parse items individually so one bad item doesn't drop the whole list
+  const items: ReceivedEmail[] = [];
+  for (const item of rawItems as unknown[]) {
+    const r = ReceivedEmailSchema.safeParse(item);
+    if (r.success) items.push(r.data);
+  }
+
+  const nextCursor = typeof json?.next_starting_after === "string" ? json.next_starting_after : null;
+  return { items, nextCursor };
+}
+
+/**
+ * GET /api/v2/emails?search=thread:{threadId} — fetch all emails in a thread.
+ * Source: https://developer.instantly.ai/api-reference/email/list-email (2026-11-30)
+ */
+export async function getEmailThread(
+  apiKey: string,
+  threadId: string,
+): Promise<ReceivedEmail[]> {
+  const params = new URLSearchParams();
+  params.set("search", `thread:${threadId}`);
+  params.set("limit", "20");
+  params.set("sort_order", "asc");
+
+  const res = await fetch(`${BASE}/emails?${params}`, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(TIMEOUT),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    let msg = body.slice(0, 200);
+    try { const j = JSON.parse(body); if (j.message) msg = j.message; } catch { /* ignore */ }
+    throw new InstantlyApiError(res.status, msg);
+  }
+
+  const json = await res.json() as Record<string, unknown>;
+  const rawItems = Array.isArray(json?.items) ? json.items : [];
+
+  const items: ReceivedEmail[] = [];
+  for (const item of rawItems as unknown[]) {
+    const r = ReceivedEmailSchema.safeParse(item);
+    if (r.success) items.push(r.data);
+  }
+  return items;
+}
+
+/**
+ * POST /api/v2/emails/reply — reply to an email via Instantly.
+ *
+ * THIS IS A REAL OUTBOUND ACTION. Callers must enforce auth (requireAdmin),
+ * confirmation UI, and audit logging before invoking this.
+ *
+ * Source: https://developer.instantly.ai/api-reference/email/reply-to-an-email (2026-11-30)
+ */
+export async function replyToEmail(
+  apiKey: string,
+  params: ReplyRequest,
+): Promise<ReceivedEmail> {
+  const res = await fetch(`${BASE}/emails/reply`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(params),
+    signal: AbortSignal.timeout(TIMEOUT),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    let msg = body.slice(0, 200);
+    try { const j = JSON.parse(body); if (j.message) msg = j.message; } catch { /* ignore */ }
+    throw new InstantlyApiError(res.status, msg);
+  }
+
+  const json = await res.json();
+  const result = ReceivedEmailSchema.safeParse(json);
+  if (!result.success) {
+    throw new InstantlyApiError(res.status, "Invalid response shape from reply endpoint");
   }
   return result.data;
 }

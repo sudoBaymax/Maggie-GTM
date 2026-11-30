@@ -108,6 +108,52 @@ export const SendingStatusResponseSchema = z.object({
 
 export type SendingStatusResponse = z.infer<typeof SendingStatusResponseSchema>;
 
+/**
+ * Richer email schema for the inbox view (received emails, threads).
+ * Includes body, eaccount, campaign_id, lead, and other fields needed
+ * for the reply flow.
+ * Source: https://developer.instantly.ai/api-reference/email/list-email (2026-11-30)
+ */
+export const ReceivedEmailSchema = z.object({
+  id: z.string(),
+  timestamp_created: z.string().nullable().optional(),
+  timestamp_email: z.string().nullable().optional(),
+  message_id: z.string().nullable().optional(),
+  subject: z.string().nullable().optional(),
+  from_address_email: z.string().nullable().optional(),
+  to_address_email_list: z.unknown().optional(),
+  body: z.object({
+    text: z.string().nullable().optional(),
+    html: z.string().nullable().optional(),
+  }).nullable().optional(),
+  campaign_id: z.string().nullable().optional(),
+  lead: z.string().nullable().optional(),
+  eaccount: z.string().nullable().optional(),
+  ue_type: z.number().nullable().optional(),
+  thread_id: z.string().nullable().optional(),
+  i_status: z.number().nullable().optional(),
+  is_auto_reply: z.unknown().optional(),
+  attachment_json: z.unknown().nullable().optional(),
+}).passthrough();
+
+export type ReceivedEmail = z.infer<typeof ReceivedEmailSchema>;
+
+/**
+ * Request body for POST /api/v2/emails/reply
+ * Source: https://developer.instantly.ai/api-reference/email/reply-to-an-email (2026-11-30)
+ */
+export const ReplyRequestSchema = z.object({
+  reply_to_uuid: z.string(),
+  eaccount: z.string(),
+  subject: z.string(),
+  body: z.object({
+    html: z.string(),
+  }),
+  cc_address_email_list: z.string().optional(),
+});
+
+export type ReplyRequest = z.infer<typeof ReplyRequestSchema>;
+
 export type Campaign = z.infer<typeof CampaignSchema>;
 export type CampaignAnalytics = z.infer<typeof CampaignAnalyticsSchema>;
 export type Account = z.infer<typeof AccountSchema>;
