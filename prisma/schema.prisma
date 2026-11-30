@@ -486,3 +486,29 @@ model WeeklyNote {
 
   @@map("weekly_notes")
 }
+
+// ============================================
+// LINKEDIN WEEKLY DATA (filled by external Claude job)
+// ============================================
+
+model LinkedInWeeklyRow {
+  id               String   @id @default(cuid())
+  date             DateTime @db.Date
+  campaign         String
+  connectsSent     Int      @default(0)
+  connectsAccepted Int      @default(0)
+  messagesSent     Int      @default(0)
+  messagesSeen     Int      @default(0)
+  reactions        Int      @default(0)
+  replies          Int      @default(0)
+  positiveReplies  Int      @default(0)
+  videosSent       Int      @default(0)
+  groupChats       Int      @default(0)
+  meetingsBooked   Int      @default(0)
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([date, campaign])
+  @@map("linkedin_weekly_rows")
+}
