@@ -60,9 +60,11 @@ export default function DashboardPage() {
     setLoading(false);
   };
 
+  /* eslint-disable react-hooks/set-state-in-effect -- mount-time data fetch */
   useEffect(() => {
-    fetchData();
+    void fetchData();
   }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Compute stats from live data
   const totalSent = instantly?.campaigns?.reduce(

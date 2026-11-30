@@ -20,7 +20,7 @@ import {
  */
 
 const BASE = "https://api.instantly.ai/api/v2";
-const TIMEOUT = 10000;
+const TIMEOUT = 5000;
 
 export class InstantlyApiError extends Error {
   constructor(public status: number, message: string) {
