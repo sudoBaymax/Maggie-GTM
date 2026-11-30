@@ -10,7 +10,10 @@ export default function DashboardLayout({
     <SessionProvider>
       <div className="flex min-h-screen">
         <Sidebar />
-        <main className="flex-1 ml-56 p-6 bg-[#fafafa]">{children}</main>
+        {/* No ml-* needed: the Sidebar component renders a flex spacer div
+            that matches its width, so the main content shifts automatically
+            when the sidebar collapses. */}
+        <main className="flex-1 p-6 bg-[#fafafa]">{children}</main>
       </div>
     </SessionProvider>
   );

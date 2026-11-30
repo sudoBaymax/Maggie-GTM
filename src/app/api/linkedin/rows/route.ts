@@ -20,17 +20,29 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Authorize a write request: accepts either a valid session OR the
- * dedicated write token in the x-linkedin-token header.
+ * Authorize a write request: accepts either a valid session with ADMIN role
+ * OR the dedicated write token in the x-linkedin-token header.
  * Fail closed: if LINKEDIN_WRITE_TOKEN is not set, token auth is unavailable;
- * if no session either, reject.
+ * if no session either, reject. Session-authenticated VIEWER users cannot write.
  */
 async function authorizeWrite(
   req: NextRequest
 ): Promise<{ ok: true } | { ok: false; response: NextResponse }> {
-  // Try session auth first
+  // Try session auth first — require ADMIN role for writes
   const session = await auth();
-  if (session?.user) return { ok: true };
+  if (session?.user) {
+    const role = (session.user as Record<string, unknown>).role;
+    if (role !== "ADMIN") {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "Admin access required to write LinkedIn data" },
+          { status: 403 },
+        ),
+      };
+    }
+    return { ok: true };
+  }
 
   // Try token auth
   const expected = process.env.LINKEDIN_WRITE_TOKEN;

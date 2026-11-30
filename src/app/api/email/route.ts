@@ -25,8 +25,25 @@ export async function GET(req: NextRequest) {
   if (error) return error;
 
   const url = new URL(req.url);
-  const startDate = url.searchParams.get("start_date") || undefined;
-  const endDate = url.searchParams.get("end_date") || undefined;
+  const startDateRaw = url.searchParams.get("start_date") || undefined;
+  const endDateRaw = url.searchParams.get("end_date") || undefined;
+
+  // Validate date format before forwarding to Instantly API
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  if (startDateRaw && !DATE_RE.test(startDateRaw)) {
+    return NextResponse.json(
+      { error: "start_date must be in YYYY-MM-DD format", code: "INVALID_DATE" },
+      { status: 400 },
+    );
+  }
+  if (endDateRaw && !DATE_RE.test(endDateRaw)) {
+    return NextResponse.json(
+      { error: "end_date must be in YYYY-MM-DD format", code: "INVALID_DATE" },
+      { status: 400 },
+    );
+  }
+  const startDate = startDateRaw;
+  const endDate = endDateRaw;
 
   // Fetch the Instantly connector key
   let connector;
