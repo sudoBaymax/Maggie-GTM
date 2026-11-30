@@ -51,6 +51,7 @@ export default function MaggieChat() {
     const loaded = loadChats();
     setChats(loaded);
     if (loaded.length > 0) setActiveChatId(loaded[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

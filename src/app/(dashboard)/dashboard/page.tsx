@@ -61,7 +61,8 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
-    fetchData();
+    void fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Compute stats from live data
