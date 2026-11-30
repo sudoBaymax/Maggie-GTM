@@ -124,10 +124,11 @@ export default function MaggieChat() {
 
       let reply: string;
       try {
-        const data = await res.json();
+        const text = await res.text();
+        const data = JSON.parse(text);
         reply = data.error || data.reply || "No response";
       } catch {
-        reply = "Failed to parse response";
+        reply = `Server error (${res.status}). The agent may be timing out. Try a simpler question.`;
       }
 
       const assistantMsg: Message = {

@@ -12,7 +12,13 @@ export default function CommandCenterPage() {
     setLoading(true);
     try {
       const res = await fetch("/api/command-center");
-      const json = await res.json();
+      const text = await res.text();
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        json = { error: `Server error (${res.status}): ${text.slice(0, 150)}` };
+      }
       setData(json);
       setLastFetched(new Date().toLocaleTimeString());
     } catch (err) {

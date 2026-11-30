@@ -9,6 +9,7 @@ import { runSync } from "@/lib/sync/runner";
  * system context about the GTM setup, returns the response.
  */
 export async function POST(request: NextRequest) {
+  try {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -111,6 +112,12 @@ ${dataContext}`;
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Agent failed" },
+      { status: 500 }
+    );
+  }
+  } catch (outerErr) {
+    return NextResponse.json(
+      { error: outerErr instanceof Error ? outerErr.message : "Server error" },
       { status: 500 }
     );
   }
