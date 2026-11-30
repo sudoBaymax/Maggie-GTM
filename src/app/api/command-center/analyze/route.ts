@@ -4,8 +4,8 @@ import { prisma } from "@/lib/prisma";
 
 /**
  * POST /api/command-center/analyze
- * Accepts raw command-center data and returns Claude's analysis.
- * Separated from the data-fetch endpoint to stay within Netlify's function timeout.
+ * Accepts raw command-center data and streams Claude's analysis back.
+ * Streaming keeps the connection alive so Netlify doesn't kill it for inactivity.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -40,9 +40,10 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         model: "claude-haiku-4-5-20251001",
         max_tokens: 4096,
+        stream: true,
         messages: [{ role: "user", content: prompt }],
       }),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(55000),
     });
 
     if (!res.ok) {
@@ -53,10 +54,14 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const result = await res.json();
-    const analysisText = result.content?.[0]?.text || "";
-
-    return NextResponse.json({ analysis: analysisText });
+    // Pipe Claude's SSE stream directly to the client
+    return new Response(res.body, {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      },
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Analysis failed";
     return NextResponse.json({ analysis: null, analysisError: message });
