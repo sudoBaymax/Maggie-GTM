@@ -270,6 +270,69 @@ export async function getContactsByIds(
 }
 
 /**
+ * Batch-read meeting associations for a list of deal IDs.
+ * Docs: POST /crm/v4/associations/deal/meeting/batch/read (read 2026-11-30)
+ * Returns a map of dealId -> meetingId[].
+ * Processes in batches of 100 (API limit).
+ */
+export async function batchGetDealMeetingAssociations(
+  token: string,
+  dealIds: string[]
+): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>();
+  if (dealIds.length === 0) return result;
+
+  for (let i = 0; i < dealIds.length; i += 100) {
+    const batch = dealIds.slice(i, i + 100);
+    const data = await post(
+      token,
+      "/crm/v4/associations/deal/meeting/batch/read",
+      { inputs: batch.map((id) => ({ id })) }
+    );
+    const parsed = BatchAssociationsResponseSchema.parse(data);
+
+    for (const item of parsed.results) {
+      const meetingIds = item.to.map((t: { toObjectId: string }) => t.toObjectId);
+      result.set(item.from.id, meetingIds);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Fetch meetings by IDs to get start time.
+ * Uses the batch read endpoint, 100 at a time.
+ * Returns a map of meetingId -> { startTime }.
+ */
+export async function getMeetingsByIds(
+  token: string,
+  meetingIds: string[]
+): Promise<Map<string, { startTime: string | null }>> {
+  const result = new Map<string, { startTime: string | null }>();
+  if (meetingIds.length === 0) return result;
+
+  const unique = [...new Set(meetingIds)];
+
+  for (let i = 0; i < unique.length; i += 100) {
+    const batch = unique.slice(i, i + 100);
+    const data = await post(token, "/crm/v3/objects/meetings/batch/read", {
+      inputs: batch.map((id) => ({ id })),
+      properties: ["hs_meeting_start_time", "hs_meeting_end_time"],
+    });
+    const parsed = HubSpotListResponseSchema.parse(data);
+
+    for (const meeting of parsed.results) {
+      result.set(meeting.id, {
+        startTime: meeting.properties.hs_meeting_start_time ?? null,
+      });
+    }
+  }
+
+  return result;
+}
+
+/**
  * Get the HubSpot portal ID for constructing UI links.
  * Docs: GET /account-info/v3/details
  */

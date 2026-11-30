@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   ExternalLink,
   Clock,
+  Calendar,
 } from "lucide-react";
 
 // ---- Types matching the API response ----
@@ -23,6 +24,7 @@ interface DealCard {
   hs_lastmodifieddate: string | null;
   contactName: string | null;
   contactCompany: string | null;
+  nextMeetingAt: string | null;
   hubspotUrl: string;
 }
 
@@ -98,6 +100,20 @@ function timeAgo(isoString: string): string {
   if (diffHr < 24) return `${diffHr}h ago`;
   const diffDay = Math.floor(diffHr / 24);
   return `${diffDay}d ago`;
+}
+
+/** Format an ISO date as a short meeting time in ET, e.g. "Dec 5, 2:30 PM ET". */
+function formatMeetingET(isoString: string): string | null {
+  const date = new Date(isoString);
+  if (isNaN(date.getTime())) return null;
+  return date.toLocaleString("en-US", {
+    timeZone: "America/New_York",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }) + " ET";
 }
 
 const REFRESH_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes
@@ -319,6 +335,7 @@ function DealCardComponent({ deal }: { deal: DealCard }) {
   // hs_lastmodifieddate tracks any deal edit, not stage entry.
   // Label honestly until we fetch hs_v2_date_entered_{stageId}.
   const daysSinceActivity = daysSince(deal.hs_lastmodifieddate);
+  const meetingLabel = deal.nextMeetingAt ? formatMeetingET(deal.nextMeetingAt) : null;
 
   return (
     <a
@@ -340,6 +357,16 @@ function DealCardComponent({ deal }: { deal: DealCard }) {
         <p className="text-[11px] text-gray-500 mt-0.5 truncate">
           {deal.contactName}
         </p>
+      )}
+
+      {/* Next meeting (shown only if one exists) */}
+      {meetingLabel && (
+        <div className="flex items-center gap-1 mt-1.5">
+          <Calendar className="w-3 h-3 text-blue-500 shrink-0" />
+          <span className="text-[10px] font-medium text-blue-600 truncate">
+            {meetingLabel}
+          </span>
+        </div>
       )}
 
       {/* Bottom row: amount + days in stage */}
