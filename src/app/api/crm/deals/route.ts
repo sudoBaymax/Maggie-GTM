@@ -6,7 +6,9 @@ import {
   listAllDeals,
   listDealPipelines,
   batchGetDealContactAssociations,
+  batchGetDealMeetingAssociations,
   getContactsByIds,
+  getMeetingsByIds,
   getPortalId,
   HubSpotAuthError,
   HubSpotApiError,
@@ -96,6 +98,43 @@ export async function GET() {
     // Fetch contact details
     const contactsMap = await getContactsByIds(token, allContactIds);
 
+    // Fetch meeting associations for all deals
+    const dealMeetingMap = await batchGetDealMeetingAssociations(token, dealIds);
+
+    // Collect all unique meeting IDs
+    const allMeetingIds: string[] = [];
+    for (const meetingIds of dealMeetingMap.values()) {
+      allMeetingIds.push(...meetingIds);
+    }
+
+    // Fetch meeting details (start times)
+    const meetingsMap = await getMeetingsByIds(token, allMeetingIds);
+
+    // For each deal, find the next upcoming meeting
+    const now = new Date();
+    const dealNextMeetingMap = new Map<string, string | null>();
+
+    for (const [dealId, meetingIds] of dealMeetingMap) {
+      let nextMeeting: Date | null = null;
+
+      for (const meetingId of meetingIds) {
+        const meeting = meetingsMap.get(meetingId);
+        if (!meeting?.startTime) continue;
+
+        const startTime = new Date(meeting.startTime);
+        if (isNaN(startTime.getTime())) continue;
+
+        // Only consider future meetings
+        if (startTime > now) {
+          if (!nextMeeting || startTime < nextMeeting) {
+            nextMeeting = startTime;
+          }
+        }
+      }
+
+      dealNextMeetingMap.set(dealId, nextMeeting ? nextMeeting.toISOString() : null);
+    }
+
     // Build the response: deals grouped by stage
     interface DealCard {
       id: string;
@@ -108,6 +147,7 @@ export async function GET() {
       hs_lastmodifieddate: string | null;
       contactName: string | null;
       contactCompany: string | null;
+      nextMeetingAt: string | null;
       hubspotUrl: string;
     }
 
@@ -159,7 +199,8 @@ export async function GET() {
         createdate: deal.properties.createdate ?? null,
         hs_lastmodifieddate: deal.properties.hs_lastmodifieddate ?? null,
         contactName,
-        contactCompany: contactCompany ?? deal.properties.dealname ?? null,
+        contactCompany: contactCompany ?? null,
+        nextMeetingAt: dealNextMeetingMap.get(deal.id) ?? null,
         hubspotUrl: `https://app.hubspot.com/contacts/${portalId}/deal/${deal.id}`,
       };
 
