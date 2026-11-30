@@ -45,6 +45,21 @@ export const AccountSchema = z.object({
   last_name: z.string().optional(),
 }).passthrough();
 
+export const DailyAnalyticsSchema = z.object({
+  date: z.string().optional(),
+  sent: z.number().optional(),
+  contacted: z.number().optional(),
+  new_leads_contacted: z.number().optional(),
+  replies: z.number().optional(),
+  unique_replies: z.number().optional(),
+  replies_automatic: z.number().optional(),
+  unique_replies_automatic: z.number().optional(),
+  opportunities: z.number().optional(),
+  unique_opportunities: z.number().optional(),
+}).passthrough();
+
+export type DailyAnalytics = z.infer<typeof DailyAnalyticsSchema>;
+
 export const EmailSchema = z.object({
   id: z.string().optional(),
   from_address_email: z.string().optional(),

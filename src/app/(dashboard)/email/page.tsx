@@ -23,6 +23,7 @@ interface CampaignRow {
   id: string;
   name: string;
   status: unknown;
+  isWarmup: boolean;
   sent: number;
   contacted: number;
   bounced: number;
@@ -42,6 +43,7 @@ interface Totals {
   inboxCount: number;
   domainCount: number;
   inboxesHealthy: number;
+  hasDailyData: boolean;
 }
 
 interface AccountRow {
@@ -312,6 +314,24 @@ function DomainsPanel({
 // Main page
 // ---------------------------------------------------------------------------
 
+function dateRangeToParams(range: DateRange): string {
+  const now = new Date();
+  const end = now.toISOString().split("T")[0];
+  let start: string;
+  if (range === "today") {
+    start = end;
+  } else if (range === "7d") {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 7);
+    start = d.toISOString().split("T")[0];
+  } else {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 30);
+    start = d.toISOString().split("T")[0];
+  }
+  return `start_date=${start}&end_date=${end}`;
+}
+
 export default function EmailPage() {
   const [data, setData] = useState<EmailData | null>(null);
   const [summaryData, setSummaryData] = useState<SummaryData | null>(null);
@@ -321,25 +341,36 @@ export default function EmailPage() {
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [dateRange, setDateRange] = useState<DateRange>("7d");
   const [showPanel, setShowPanel] = useState(false);
+  // Campaign selector: IDs that are checked. null = not initialized yet (use defaults).
+  const [selectedCampaigns, setSelectedCampaigns] = useState<Set<string> | null>(null);
 
   // ---- Fetch main data ----
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (range: DateRange) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/email");
+      const res = await fetch(`/api/email?${dateRangeToParams(range)}`);
       const json = await res.json();
       if (!res.ok) {
         setError(json.error ?? "Failed to load email data");
         return;
       }
       setData(json);
+      // On first load, default: check non-warmup campaigns
+      if (!selectedCampaigns) {
+        const defaults = new Set(
+          (json.campaigns as CampaignRow[])
+            .filter((c) => !c.isWarmup)
+            .map((c) => c.id),
+        );
+        setSelectedCampaigns(defaults);
+      }
     } catch {
       setError("Network error loading email data");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedCampaigns]);
 
   // ---- Fetch AI summaries (may be slower) ----
   const fetchSummary = useCallback(async () => {
@@ -361,12 +392,57 @@ export default function EmailPage() {
   }, []);
 
   // Fetch both in parallel on mount
+  /* eslint-disable react-hooks/set-state-in-effect -- mount-time data fetch */
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount is intentional
-    fetchData();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount is intentional
+    fetchData(dateRange);
     fetchSummary();
-  }, [fetchData, fetchSummary]);
+  }, []); // intentionally empty — refetch is triggered by handleDateChange
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  function handleDateChange(range: DateRange) {
+    setDateRange(range);
+    fetchData(range);
+  }
+
+  // Recompute totals based on selected campaigns
+  function computeSelectedTotals(): Totals | null {
+    if (!data || !selectedCampaigns) return data?.totals ?? null;
+    const selected = data.campaigns.filter((c) => selectedCampaigns.has(c.id));
+    const sent = selected.reduce((s, c) => s + c.sent, 0);
+    const contacted = selected.reduce((s, c) => s + c.contacted, 0);
+    const bounced = selected.reduce((s, c) => s + c.bounced, 0);
+    const replies = selected.reduce((s, c) => s + c.replies, 0);
+    const opportunities = selected.reduce((s, c) => s + c.opportunities, 0);
+    return {
+      ...data.totals,
+      sent,
+      contacted,
+      bounced,
+      bounceRate: contacted > 0 ? (bounced / contacted) * 100 : 0,
+      replies,
+      replyRate: contacted > 0 ? (replies / contacted) * 100 : 0,
+      positiveReplies: opportunities,
+      positiveReplyRate: contacted > 0 ? (opportunities / contacted) * 100 : 0,
+    };
+  }
+
+  function toggleCampaign(id: string) {
+    setSelectedCampaigns((prev) => {
+      const next = new Set(prev ?? []);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectAll() {
+    if (!data) return;
+    setSelectedCampaigns(new Set(data.campaigns.map((c) => c.id)));
+  }
+
+  function selectNone() {
+    setSelectedCampaigns(new Set());
+  }
 
   // ---- Not connected state ----
   if (!loading && error) {
@@ -381,7 +457,7 @@ export default function EmailPage() {
           <p className="text-[13px] text-gray-500 mb-3">{error}</p>
           <button
             onClick={() => {
-              fetchData();
+              fetchData(dateRange);
               fetchSummary();
             }}
             className="text-[12px] text-gray-900 bg-gray-100 hover:bg-gray-200 px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5"
@@ -409,7 +485,8 @@ export default function EmailPage() {
     );
   }
 
-  const { totals, accounts } = data;
+  const { accounts } = data;
+  const totals = computeSelectedTotals() ?? data.totals;
   const domains = groupByDomain(accounts);
   const bounceAlert = totals.bounceRate > 2.5;
 
@@ -448,7 +525,7 @@ export default function EmailPage() {
           </a>
           <button
             onClick={() => {
-              fetchData();
+              fetchData(dateRange);
               fetchSummary();
             }}
             className="p-1.5 text-gray-400 hover:text-gray-600 rounded-md hover:bg-gray-100"
@@ -509,20 +586,68 @@ export default function EmailPage() {
         )}
       </div>
 
+      {/* ---- Campaign selector ---- */}
+      {data.campaigns.length > 0 && (
+        <div className="mb-4 p-3 border border-gray-100 rounded-md bg-white">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-[11px] font-medium text-gray-500 uppercase tracking-wide">
+              Campaigns
+            </h3>
+            <div className="flex gap-2">
+              <button
+                onClick={selectAll}
+                className="text-[10px] text-gray-400 hover:text-gray-600"
+              >
+                All
+              </button>
+              <button
+                onClick={selectNone}
+                className="text-[10px] text-gray-400 hover:text-gray-600"
+              >
+                None
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {data.campaigns.map((c) => {
+              const checked = selectedCampaigns?.has(c.id) ?? !c.isWarmup;
+              return (
+                <label
+                  key={c.id}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] cursor-pointer border transition-colors ${
+                    checked
+                      ? "bg-gray-900 text-white border-gray-900"
+                      : "bg-white text-gray-500 border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleCampaign(c.id)}
+                    className="sr-only"
+                  />
+                  {c.name}
+                  {c.isWarmup && (
+                    <span className="text-[9px] opacity-60">(warmup)</span>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* ---- 4.2 Headline numbers ---- */}
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-[13px] font-medium text-gray-700">
           Headline numbers
         </h2>
-        <DateFilter value={dateRange} onChange={setDateRange} />
+        <DateFilter value={dateRange} onChange={handleDateChange} />
       </div>
 
-      {/* Date filter note — analytics endpoint does not currently filter by date;
-          this is a UI placeholder for PR #8 when daily analytics are wired. */}
-      {dateRange !== "7d" && (
+      {!totals.hasDailyData && dateRange !== "7d" && (
         <p className="text-[10px] text-amber-600 mb-2">
-          Date filtering requires per-day analytics (coming in PR #8). Showing
-          all-time totals.
+          Daily analytics unavailable for this range. Showing all-time totals.
         </p>
       )}
 

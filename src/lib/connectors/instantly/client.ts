@@ -3,12 +3,14 @@ import {
   CampaignSchema,
   CampaignAnalyticsSchema,
   AccountSchema,
+  DailyAnalyticsSchema,
   EmailSchema,
   LeadSchema,
   SendingStatusResponseSchema,
   type Campaign,
   type CampaignAnalytics,
   type Account,
+  type DailyAnalytics,
   type Email,
   type Lead,
   type SendingStatusResponse,
@@ -94,6 +96,23 @@ export async function getCampaignAnalytics(apiKey: string): Promise<CampaignAnal
 
 export async function listAccounts(apiKey: string): Promise<Account[]> {
   return request(apiKey, "/accounts?limit=100", z.array(AccountSchema));
+}
+
+/**
+ * GET /api/v2/campaigns/analytics/daily
+ * Source: https://developer.instantly.ai/api-reference/campaign/get-daily-campaign-analytics
+ * Supports start_date, end_date (YYYY-MM-DD), campaign_id filters.
+ */
+export async function getDailyCampaignAnalytics(
+  apiKey: string,
+  opts?: { start_date?: string; end_date?: string; campaign_id?: string }
+): Promise<DailyAnalytics[]> {
+  const params = new URLSearchParams();
+  if (opts?.start_date) params.set("start_date", opts.start_date);
+  if (opts?.end_date) params.set("end_date", opts.end_date);
+  if (opts?.campaign_id) params.set("campaign_id", opts.campaign_id);
+  const qs = params.toString();
+  return request(apiKey, `/campaigns/analytics/daily${qs ? `?${qs}` : ""}`, z.array(DailyAnalyticsSchema));
 }
 
 export async function listEmails(
