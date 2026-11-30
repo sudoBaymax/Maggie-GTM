@@ -128,9 +128,11 @@ export default function LinkedInPage() {
     }
   }, [fromDate, toDate, campaignFilter]);
 
+  /* eslint-disable react-hooks/set-state-in-effect -- mount-time data fetch */
   useEffect(() => {
     fetchRows();
   }, [fetchRows]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // -------------------------------------------------------------------------
   // Unique campaigns for the filter dropdown
