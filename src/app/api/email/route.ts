@@ -121,7 +121,7 @@ export async function GET(req: NextRequest) {
   // Build daily totals (date-filtered) if daily data is available
   let dailySent = 0;
   let dailyContacted = 0;
-  let dailyBounced = 0; // daily analytics may not have bounced; fall back to all-time
+  const dailyBounced = 0; // daily analytics may not have bounced; fall back to all-time
   let dailyReplies = 0;
   let dailyAutoReplies = 0;
   let dailyOpportunities = 0;
