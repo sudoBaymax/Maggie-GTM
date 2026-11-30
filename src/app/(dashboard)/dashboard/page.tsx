@@ -1,261 +1,620 @@
 "use client";
 
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useSession } from "next-auth/react";
-import { useState, useEffect } from "react";
 import {
   Mail,
-  UserCheck,
-  Calendar,
-  TrendingUp,
-  AlertTriangle,
-  Loader2,
+  Users2,
+  BarChart3,
   RefreshCw,
+  Loader2,
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import Link from "next/link";
 
-interface InstantlyData {
-  campaigns?: Array<Record<string, unknown>>;
-  accounts?: Array<Record<string, unknown>>;
-  replies?: Array<Record<string, unknown>>;
+// ---------------------------------------------------------------------------
+// Types (mirrors the API response — never imports server modules)
+// ---------------------------------------------------------------------------
+
+interface EmailCampaign {
+  id: string;
+  name: string;
+  isWarmup: boolean;
+  sent: number;
+  contacted: number;
+  bounced: number;
+  replies: number;
+  opportunities: number;
 }
 
-interface HubSpotData {
-  contacts?: { results?: unknown[]; total?: number };
-  deals?: { results?: unknown[]; total?: number };
-  contactCount?: number;
+interface EmailTotals {
+  sent: number;
+  contacted: number;
+  bounced: number;
+  bounceRate: number;
+  replies: number;
+  replyRate: number;
+  positiveReplies: number;
+  positiveReplyRate: number;
+  inboxCount: number;
+  inboxesHealthy: number;
 }
 
-export default function DashboardPage() {
+interface EmailData {
+  campaigns: EmailCampaign[];
+  totals: EmailTotals;
+  errors?: Record<string, string>;
+}
+
+interface CrmData {
+  stageCounts: Array<{ label: string; count: number }>;
+  totalDeals: number;
+  pipelineValue: number;
+  meetingsThisWeek: number;
+}
+
+interface LinkedInData {
+  connectsSent: number;
+  connectsAccepted: number;
+  messagesSent: number;
+  replies: number;
+  positiveReplies: number;
+  meetingsBooked: number;
+  acceptanceRate: number;
+  replyRate: number;
+}
+
+interface HomeResponse {
+  email: EmailData | null;
+  crm: CrmData | null;
+  linkedin: LinkedInData | null;
+  errors?: Record<string, string>;
+  fetchedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Local storage key for campaign selector persistence
+// ---------------------------------------------------------------------------
+
+const CAMPAIGN_STORAGE_KEY = "maggie-home-campaigns";
+
+function loadSavedSelections(): Set<string> {
+  try {
+    const stored = localStorage.getItem(CAMPAIGN_STORAGE_KEY);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed)) return new Set(parsed as string[]);
+    }
+  } catch {
+    // Ignore parse errors
+  }
+  return new Set();
+}
+
+function saveSelections(ids: Set<string>) {
+  try {
+    localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify([...ids]));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Time ago helper
+// ---------------------------------------------------------------------------
+
+function timeAgo(isoString: string): string {
+  const diff = Date.now() - new Date(isoString).getTime();
+  if (diff < 0) return "just now";
+  const seconds = Math.floor(diff / 1000);
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
+// ---------------------------------------------------------------------------
+// Format helpers
+// ---------------------------------------------------------------------------
+
+function pct(value: number): string {
+  return value.toFixed(1) + "%";
+}
+
+function currency(value: number): string {
+  if (value >= 1_000_000) return "$" + (value / 1_000_000).toFixed(1) + "M";
+  if (value >= 1_000) return "$" + (value / 1_000).toFixed(1) + "K";
+  return "$" + value.toLocaleString();
+}
+
+// ---------------------------------------------------------------------------
+// Main page
+// ---------------------------------------------------------------------------
+
+export default function HomePage() {
   const { data: session } = useSession();
-  const [instantly, setInstantly] = useState<InstantlyData | null>(null);
-  const [hubspot, setHubspot] = useState<HubSpotData | null>(null);
+  const [data, setData] = useState<HomeResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
-  const fetchData = async () => {
+  // Campaign selector state: initialized lazily from localStorage + API data
+  const [selectedCampaigns, setSelectedCampaigns] = useState<Set<string>>(new Set());
+  const selectorInitRef = useRef(false);
+  const [selectorOpen, setSelectorOpen] = useState(false);
+
+  const fetchData = useCallback(async () => {
     setLoading(true);
-    setErrors([]);
-    const errs: string[] = [];
+    setFetchError(null);
+    try {
+      const res = await fetch("/api/home");
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ error: "Network error" }));
+        setFetchError((body as { error?: string }).error ?? `Error ${res.status}`);
+        setLoading(false);
+        return;
+      }
+      const json = (await res.json()) as HomeResponse;
+      setData(json);
 
-    const [iRes, hRes] = await Promise.allSettled([
-      fetch("/api/data?provider=instantly").then(r => r.json()),
-      fetch("/api/data?provider=hubspot").then(r => r.json()),
-    ]);
+      // Initialize campaign selector on first successful fetch
+      if (!selectorInitRef.current && json.email?.campaigns) {
+        selectorInitRef.current = true;
+        const campaigns = json.email.campaigns;
+        const saved = loadSavedSelections();
 
-    if (iRes.status === "fulfilled" && iRes.value.success) {
-      setInstantly(iRes.value.data as InstantlyData);
-    } else {
-      const msg = iRes.status === "fulfilled" ? iRes.value.error : "Failed to fetch Instantly";
-      if (msg) errs.push(msg);
+        if (saved.size > 0) {
+          const valid = new Set(
+            [...saved].filter((id) => campaigns.some((c) => c.id === id)),
+          );
+          setSelectedCampaigns(
+            valid.size > 0
+              ? valid
+              : new Set(campaigns.filter((c) => !c.isWarmup).map((c) => c.id)),
+          );
+        } else {
+          // Default: real campaigns checked, warmup unchecked
+          setSelectedCampaigns(
+            new Set(campaigns.filter((c) => !c.isWarmup).map((c) => c.id)),
+          );
+        }
+      }
+    } catch (err) {
+      setFetchError(err instanceof Error ? err.message : "Failed to fetch data");
+    } finally {
+      setLoading(false);
     }
-
-    if (hRes.status === "fulfilled" && hRes.value.success) {
-      setHubspot(hRes.value.data as HubSpotData);
-    } else {
-      const msg = hRes.status === "fulfilled" ? hRes.value.error : "Failed to fetch HubSpot";
-      if (msg) errs.push(msg);
-    }
-
-    setErrors(errs);
-    setLoading(false);
-  };
+  }, []);
 
   /* eslint-disable react-hooks/set-state-in-effect -- mount-time data fetch */
   useEffect(() => {
     void fetchData();
-  }, []);
+  }, [fetchData]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  // Compute stats from live data
-  const totalSent = instantly?.campaigns?.reduce(
-    (sum, c) => sum + (Number(c.emails_sent) || 0), 0
-  ) ?? 0;
+  // Filtered email stats (recalculated client-side from campaign data)
+  const filteredEmail = useMemo(() => {
+    if (!data?.email?.campaigns) return null;
 
-  const totalReplied = instantly?.campaigns?.reduce(
-    (sum, c) => sum + (Number(c.replied) || 0), 0
-  ) ?? 0;
+    const selected = data.email.campaigns.filter((c) => selectedCampaigns.has(c.id));
 
-  const totalBounced = instantly?.campaigns?.reduce(
-    (sum, c) => sum + (Number(c.bounced) || 0), 0
-  ) ?? 0;
+    let sent = 0;
+    let contacted = 0;
+    let bounced = 0;
+    let replies = 0;
+    let opportunities = 0;
 
-  const totalContacted = instantly?.campaigns?.reduce(
-    (sum, c) => sum + (Number(c.contacted) || 0), 0
-  ) ?? 0;
+    for (const c of selected) {
+      sent += c.sent;
+      contacted += c.contacted;
+      bounced += c.bounced;
+      replies += c.replies;
+      opportunities += c.opportunities;
+    }
 
-  const replyRate = totalContacted > 0
-    ? ((totalReplied / totalContacted) * 100).toFixed(1) + "%"
-    : "—";
+    return {
+      sent,
+      contacted,
+      bounced,
+      bounceRate: contacted > 0 ? (bounced / contacted) * 100 : 0,
+      replies,
+      replyRate: contacted > 0 ? (replies / contacted) * 100 : 0,
+      positiveReplies: opportunities,
+      inboxCount: data.email.totals.inboxCount,
+      inboxesHealthy: data.email.totals.inboxesHealthy,
+    };
+  }, [data, selectedCampaigns]);
 
-  const bounceRate = totalContacted > 0
-    ? ((totalBounced / totalContacted) * 100).toFixed(1) + "%"
-    : "—";
+  // Toggle a single campaign
+  function toggleCampaign(id: string) {
+    setSelectedCampaigns((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      saveSelections(next);
+      return next;
+    });
+  }
 
-  const recentReplies = instantly?.replies ?? [];
-  const activeAccounts = instantly?.accounts?.filter(
-    a => a.status === "active" || a.status === "Active"
-  ) ?? [];
+  // Select/deselect all
+  function selectAll(checked: boolean) {
+    if (!data?.email?.campaigns) return;
+    const next = checked
+      ? new Set(data.email.campaigns.map((c) => c.id))
+      : new Set<string>();
+    setSelectedCampaigns(next);
+    saveSelections(next);
+  }
 
-  const hubspotContactCount = hubspot?.contactCount ?? hubspot?.contacts?.total ?? 0;
-  const hubspotDealCount = hubspot?.deals?.total ?? hubspot?.deals?.results?.length ?? 0;
+  // Build status paragraph
+  const statusText = useMemo(() => {
+    const parts: string[] = [];
 
-  const bounceHigh = totalContacted > 0 && (totalBounced / totalContacted) > 0.03;
+    if (filteredEmail) {
+      const e = filteredEmail;
+      let emailPart = `Email: ${e.sent.toLocaleString()} sent`;
+      if (e.positiveReplies > 0) emailPart += `, ${e.positiveReplies} positive repl${e.positiveReplies === 1 ? "y" : "ies"}`;
+      if (e.replies > 0) emailPart += `, ${pct(e.replyRate)} reply rate`;
+      if (e.bounceRate > 2.5) emailPart += `, bounce rate ${pct(e.bounceRate)} (high)`;
+      if (e.inboxCount > 0) {
+        const unhealthy = e.inboxCount - e.inboxesHealthy;
+        if (unhealthy > 0) emailPart += `, ${unhealthy} inbox${unhealthy === 1 ? "" : "es"} with errors`;
+      }
+      parts.push(emailPart);
+    }
+
+    if (data?.linkedin) {
+      const l = data.linkedin;
+      let liPart = `LinkedIn: ${l.connectsSent} connects`;
+      if (l.connectsSent > 0) liPart += `, ${pct(l.acceptanceRate)} acceptance`;
+      if (l.meetingsBooked > 0) liPart += `, ${l.meetingsBooked} meeting${l.meetingsBooked === 1 ? "" : "s"} booked`;
+      parts.push(liPart);
+    }
+
+    if (data?.crm) {
+      const c = data.crm;
+      let crmPart = `CRM: ${c.totalDeals} deal${c.totalDeals === 1 ? "" : "s"}`;
+      if (c.meetingsThisWeek > 0) crmPart += `, ${c.meetingsThisWeek} meeting${c.meetingsThisWeek === 1 ? "" : "s"} this week`;
+      if (c.pipelineValue > 0) crmPart += `, ${currency(c.pipelineValue)} pipeline`;
+      parts.push(crmPart);
+    }
+
+    return parts.length > 0 ? parts.join(". ") + "." : "";
+  }, [filteredEmail, data]);
+
+  const firstName = session?.user?.name?.split(" ")[0] || "there";
 
   return (
-    <div className="max-w-7xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+    <div className="max-w-5xl mx-auto">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-5">
         <div>
           <h1 className="text-xl font-medium text-black">
-            Welcome back, {session?.user?.name?.split(" ")[0] || "there"}
+            Welcome back, {firstName}
           </h1>
-          <p className="text-sm text-gray-400 mt-1">
-            Live data from Instantly + HubSpot
-          </p>
+          {data?.fetchedAt && (
+            <p className="text-xs text-gray-400 mt-0.5">
+              Updated {timeAgo(data.fetchedAt)}
+            </p>
+          )}
         </div>
         <button
           onClick={fetchData}
           disabled={loading}
           className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium bg-black text-white rounded-md hover:bg-gray-900 disabled:opacity-50"
         >
-          {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+          {loading ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <RefreshCw className="w-3.5 h-3.5" />
+          )}
           Refresh
         </button>
       </div>
 
-      {/* Errors */}
-      {errors.length > 0 && (
-        <div className="mb-4 p-3 bg-amber-50 border border-amber-100 rounded-md">
-          {errors.map((e, i) => (
-            <div key={i} className="flex items-start gap-2">
+      {/* Top-level errors */}
+      {fetchError && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-100 rounded-md flex items-start gap-2">
+          <AlertTriangle className="w-3.5 h-3.5 text-red-500 mt-0.5 shrink-0" />
+          <p className="text-xs text-red-700">{fetchError}</p>
+        </div>
+      )}
+
+      {data?.errors && (
+        <div className="mb-4 p-3 bg-amber-50 border border-amber-100 rounded-md space-y-1">
+          {Object.entries(data.errors).map(([source, msg]) => (
+            <div key={source} className="flex items-start gap-2">
               <AlertTriangle className="w-3.5 h-3.5 text-amber-500 mt-0.5 shrink-0" />
-              <p className="text-xs text-amber-700">{e}</p>
+              <p className="text-xs text-amber-700">
+                <span className="font-medium capitalize">{source}:</span> {msg}
+              </p>
             </div>
           ))}
         </div>
       )}
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        <StatCard
-          label="Emails Sent"
-          value={loading ? "..." : totalSent.toLocaleString()}
+      {/* Campaign selector (collapsible) */}
+      {data?.email?.campaigns && data.email.campaigns.length > 0 && (
+        <div className="mb-4 border border-gray-200 rounded-md bg-white">
+          <button
+            onClick={() => setSelectorOpen((v) => !v)}
+            className="w-full flex items-center justify-between px-3 py-2 text-left hover:bg-gray-50 transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              {selectorOpen ? (
+                <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
+              )}
+              <span className="text-[13px] font-medium text-gray-700">
+                Campaigns
+              </span>
+              <span className="text-[11px] text-gray-400">
+                {selectedCampaigns.size} of {data.email.campaigns.length} selected
+              </span>
+            </div>
+          </button>
+
+          {selectorOpen && (
+            <div className="px-3 pb-3 border-t border-gray-100 pt-2">
+              <div className="flex items-center gap-3 mb-2">
+                <button
+                  onClick={() => selectAll(true)}
+                  className="text-[11px] text-blue-600 hover:underline"
+                >
+                  Select all
+                </button>
+                <button
+                  onClick={() => selectAll(false)}
+                  className="text-[11px] text-blue-600 hover:underline"
+                >
+                  Deselect all
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 max-h-48 overflow-y-auto">
+                {data.email.campaigns.map((c) => (
+                  <label
+                    key={c.id}
+                    className="flex items-center gap-2 px-2 py-1 rounded hover:bg-gray-50 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedCampaigns.has(c.id)}
+                      onChange={() => toggleCampaign(c.id)}
+                      className="w-3.5 h-3.5 rounded border-gray-300 text-black focus:ring-black"
+                    />
+                    <span className="text-[12px] text-gray-700 truncate">
+                      {c.name}
+                    </span>
+                    {c.isWarmup && (
+                      <span className="text-[9px] px-1.5 py-0.5 bg-orange-100 text-orange-600 rounded-full shrink-0">
+                        warmup
+                      </span>
+                    )}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Three cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-5">
+        {/* Email Card */}
+        <ChannelCard
           icon={Mail}
-        />
-        <StatCard
-          label="Replies"
-          value={loading ? "..." : totalReplied.toLocaleString()}
-          icon={UserCheck}
-          sub={`Reply rate: ${replyRate}`}
-        />
-        <StatCard
-          label="HubSpot Contacts"
-          value={loading ? "..." : hubspotContactCount.toLocaleString()}
-          icon={Calendar}
-        />
-        <StatCard
-          label="Bounce Rate"
-          value={loading ? "..." : bounceRate}
-          icon={TrendingUp}
-          alert={bounceHigh}
-          sub={bounceHigh ? "Above 3% — check inbox health" : undefined}
-        />
-      </div>
+          title="Email"
+          href="/email"
+          loading={loading && !data}
+          error={data?.errors?.email}
+          empty={!data?.email}
+          emptyMessage="Instantly is not connected"
+        >
+          {filteredEmail && (
+            <div className="space-y-2">
+              <StatRow label="Sent" value={filteredEmail.sent.toLocaleString()} href="/email" />
+              <StatRow
+                label="Reply rate (7d)"
+                value={pct(filteredEmail.replyRate)}
+                href="/email"
+              />
+              <StatRow
+                label="Positive replies"
+                value={String(filteredEmail.positiveReplies)}
+                href="/email"
+              />
+              <StatRow
+                label="Bounce rate"
+                value={pct(filteredEmail.bounceRate)}
+                alert={filteredEmail.bounceRate > 2.5}
+                href="/email"
+              />
+              <StatRow
+                label="Inboxes"
+                value={`${filteredEmail.inboxesHealthy} / ${filteredEmail.inboxCount} healthy`}
+                href="/email"
+              />
+            </div>
+          )}
+        </ChannelCard>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Recent Replies */}
-        <div className="lg:col-span-2 rounded-md border border-gray-100 p-4">
-          <h2 className="text-sm font-medium text-gray-900 mb-3">
-            Recent Replies ({recentReplies.length})
-          </h2>
-          {recentReplies.length === 0 ? (
-            <p className="text-xs text-gray-400 py-6 text-center">
-              {loading ? "Loading..." : "No replies yet"}
-            </p>
-          ) : (
-            <div className="space-y-2 max-h-64 overflow-y-auto">
-              {recentReplies.slice(0, 10).map((r, i) => (
-                <div key={i} className="flex items-center justify-between py-1.5 border-b border-gray-50 last:border-0">
-                  <div className="min-w-0">
-                    <p className="text-[13px] text-gray-900 truncate">
-                      {String(r.from_address_email || r.from || "Unknown")}
-                    </p>
-                    <p className="text-xs text-gray-400 truncate">
-                      {String(r.subject || "No subject")}
-                    </p>
-                  </div>
-                  <span className="text-[10px] text-gray-300 shrink-0 ml-2">
-                    {r.timestamp_email
-                      ? new Date(String(r.timestamp_email)).toLocaleDateString()
-                      : ""}
-                  </span>
-                </div>
+        {/* LinkedIn Card */}
+        <ChannelCard
+          icon={Users2}
+          title="LinkedIn"
+          href="/linkedin"
+          loading={loading && !data}
+          error={data?.errors?.linkedin}
+          empty={!data?.linkedin || (data.linkedin.connectsSent === 0 && data.linkedin.messagesSent === 0)}
+          emptyMessage="No LinkedIn data yet"
+        >
+          {data?.linkedin && (
+            <div className="space-y-2">
+              <StatRow
+                label="Connects sent (7d)"
+                value={String(data.linkedin.connectsSent)}
+                href="/linkedin"
+              />
+              <StatRow
+                label="Acceptance rate"
+                value={pct(data.linkedin.acceptanceRate)}
+                href="/linkedin"
+              />
+              <StatRow
+                label="Reply rate"
+                value={pct(data.linkedin.replyRate)}
+                href="/linkedin"
+              />
+              <StatRow
+                label="Meetings booked"
+                value={String(data.linkedin.meetingsBooked)}
+                href="/linkedin"
+              />
+            </div>
+          )}
+        </ChannelCard>
+
+        {/* CRM Card */}
+        <ChannelCard
+          icon={BarChart3}
+          title="CRM"
+          href="/crm"
+          loading={loading && !data}
+          error={data?.errors?.crm}
+          empty={!data?.crm}
+          emptyMessage="HubSpot is not connected"
+        >
+          {data?.crm && (
+            <div className="space-y-2">
+              {data.crm.stageCounts.map((s) => (
+                <StatRow
+                  key={s.label}
+                  label={s.label}
+                  value={String(s.count)}
+                  href="/crm"
+                />
               ))}
+              <div className="border-t border-gray-100 pt-2 mt-2">
+                <StatRow
+                  label="Meetings this week"
+                  value={String(data.crm.meetingsThisWeek)}
+                  href="/crm"
+                />
+                <StatRow
+                  label="Pipeline value"
+                  value={currency(data.crm.pipelineValue)}
+                  href="/crm"
+                />
+              </div>
             </div>
           )}
-        </div>
-
-        {/* Quick Links */}
-        <div className="rounded-md border border-gray-100 p-4">
-          <h2 className="text-sm font-medium text-gray-900 mb-3">Quick Actions</h2>
-          <div className="space-y-2">
-            <QuickLink href="/email" label="Email Dashboard" desc="Instantly metrics + replies" />
-            <QuickLink href="/crm" label="CRM Pipeline" desc="All deals in HubSpot" />
-            <QuickLink href="/linkedin" label="LinkedIn Data" desc="Weekly outreach metrics" />
-            <QuickLink href="/connectors" label="Manage Connectors" desc="Connect your tools" />
-          </div>
-
-          {/* Account Health */}
-          {activeAccounts.length > 0 && (
-            <div className="mt-4 pt-3 border-t border-gray-50">
-              <p className="text-xs text-gray-500 mb-1">
-                {activeAccounts.length} active sending account{activeAccounts.length !== 1 ? "s" : ""}
-              </p>
-              <p className="text-xs text-gray-400">
-                {hubspotDealCount} deal{hubspotDealCount !== 1 ? "s" : ""} in HubSpot
-              </p>
-            </div>
-          )}
-        </div>
+        </ChannelCard>
       </div>
+
+      {/* Status paragraph */}
+      {statusText && (
+        <div className="p-3 bg-gray-50 border border-gray-200 rounded-md">
+          <p className="text-[13px] text-gray-700 leading-relaxed">{statusText}</p>
+        </div>
+      )}
     </div>
   );
 }
 
-function StatCard({
+// ---------------------------------------------------------------------------
+// Channel card wrapper
+// ---------------------------------------------------------------------------
+
+function ChannelCard({
+  icon: Icon,
+  title,
+  href,
+  loading,
+  error,
+  empty,
+  emptyMessage,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  href: string;
+  loading: boolean;
+  error?: string;
+  empty: boolean;
+  emptyMessage: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="border border-gray-200 rounded-md bg-white p-4">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <Icon className="w-4 h-4 text-gray-400" />
+          <h2 className="text-sm font-medium text-gray-900">{title}</h2>
+        </div>
+        <Link
+          href={href}
+          className="text-[11px] text-blue-600 hover:underline"
+        >
+          View
+        </Link>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-6">
+          <Loader2 className="w-4 h-4 animate-spin text-gray-300" />
+        </div>
+      ) : error ? (
+        <div className="flex items-start gap-2 py-3">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-500 mt-0.5 shrink-0" />
+          <p className="text-xs text-amber-700">{error}</p>
+        </div>
+      ) : empty ? (
+        <p className="text-xs text-gray-400 py-6 text-center">{emptyMessage}</p>
+      ) : (
+        children
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Stat row (a single metric line inside a card)
+// ---------------------------------------------------------------------------
+
+function StatRow({
   label,
   value,
-  icon: Icon,
-  sub,
+  href,
   alert,
 }: {
   label: string;
   value: string;
-  icon: React.ComponentType<{ className?: string }>;
-  sub?: string;
+  href?: string;
   alert?: boolean;
 }) {
-  return (
-    <div className={`border rounded-md p-4 ${alert ? "border-red-200 bg-red-50/30" : "border-gray-100"}`}>
-      <div className="flex items-center gap-1.5 mb-2">
-        <Icon className={`w-3.5 h-3.5 ${alert ? "text-red-400" : "text-gray-400"}`} />
-        <span className="text-xs text-gray-500">{label}</span>
-      </div>
-      <p className={`text-xl font-semibold ${alert ? "text-red-600" : "text-black"}`}>{value}</p>
-      {sub && <p className="text-[10px] text-gray-400 mt-1">{sub}</p>}
+  const content = (
+    <div className="flex items-center justify-between py-0.5">
+      <span className="text-[12px] text-gray-500">{label}</span>
+      <span
+        className={`text-[13px] font-medium ${
+          alert ? "text-red-600" : "text-gray-900"
+        }`}
+      >
+        {value}
+      </span>
     </div>
   );
-}
 
-function QuickLink({ href, label, desc }: { href: string; label: string; desc: string }) {
-  return (
-    <Link
-      href={href}
-      className="flex items-center justify-between p-2 rounded-md hover:bg-gray-50 transition-colors group"
-    >
-      <div>
-        <p className="text-[13px] font-medium text-gray-900 group-hover:text-black">{label}</p>
-        <p className="text-[10px] text-gray-400">{desc}</p>
-      </div>
-    </Link>
-  );
+  if (href) {
+    return (
+      <Link href={href} className="block hover:bg-gray-50 rounded px-1 -mx-1 transition-colors">
+        {content}
+      </Link>
+    );
+  }
+  return content;
 }
