@@ -156,6 +156,10 @@ export async function POST(request: NextRequest) {
   }
 }
 
+const disconnectSchema = z.object({
+  connectorType: z.string().min(1, "connectorType is required"),
+});
+
 /**
  * DELETE /api/connectors — disconnect a tool
  */
@@ -163,13 +167,24 @@ export async function DELETE(request: NextRequest) {
   const { session, error } = await requireAdmin();
   if (error) return error;
 
-  const { connectorType } = await request.json();
-  if (!connectorType) {
+  let data: z.infer<typeof disconnectSchema>;
+  try {
+    const body = await request.json();
+    data = disconnectSchema.parse(body);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return NextResponse.json(
+        { error: "Validation failed", details: err.issues },
+        { status: 400 }
+      );
+    }
     return NextResponse.json(
       { error: "connectorType is required" },
       { status: 400 }
     );
   }
+
+  const { connectorType } = data;
 
   // Use updateMany to avoid triggering decryption on findUnique
   // (the old key may have been encrypted with a different ENCRYPTION_KEY)
@@ -224,6 +239,8 @@ async function validateConnection(
       return validateSync(apiKey);
     case "elevenlabs":
       return validateElevenLabs(apiKey);
+    case "linkedin-token":
+      return validateLinkedInToken(apiKey);
     case "linkedin-sales-nav":
     case "aimfox":
       // These don't have public APIs — store config/cookie for now
@@ -243,11 +260,13 @@ async function validateHubSpot(apiKey?: string) {
   try {
     const res = await fetch("https://api.hubapi.com/crm/v3/objects/contacts?limit=1", {
       headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) return { success: false, error: "Invalid HubSpot API key" };
     // Get portal info
     const infoRes = await fetch("https://api.hubapi.com/account-info/v3/details", {
       headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(10000),
     });
     const info = infoRes.ok ? await infoRes.json() : null;
     return { success: true, account: info?.portalId ? `Portal ${info.portalId}` : "Connected" };
@@ -274,6 +293,7 @@ async function validateClaude(apiKey?: string) {
         max_tokens: 1,
         messages: [{ role: "user", content: "hi" }],
       }),
+      signal: AbortSignal.timeout(10000),
     });
     if (res.status === 401) return { success: false, error: "Invalid API key" };
     return { success: true, account: "Anthropic API" };
@@ -309,6 +329,7 @@ async function validateCalendly(apiKey?: string) {
   try {
     const res = await fetch("https://api.calendly.com/users/me", {
       headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) return { success: false, error: "Invalid Calendly token" };
     const data = await res.json();
@@ -321,10 +342,19 @@ async function validateCalendly(apiKey?: string) {
 async function validateCalCom(apiKey?: string) {
   if (!apiKey) return { success: false, error: "API key is required" };
   try {
-    const res = await fetch("https://api.cal.com/v1/me?apiKey=" + apiKey);
+    // Use Authorization header instead of query parameter (CLAUDE.md 4.3:
+    // "Never accept secrets in query parameters — they end up in logs").
+    // Cal.com v2 API accepts Bearer token in the Authorization header.
+    const res = await fetch("https://api.cal.com/v2/me", {
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "cal-api-version": "2024-08-13",
+      },
+      signal: AbortSignal.timeout(10000),
+    });
     if (!res.ok) return { success: false, error: "Invalid Cal.com API key" };
     const data = await res.json();
-    return { success: true, account: data.user?.name || "Connected" };
+    return { success: true, account: data.data?.name || data.user?.name || "Connected" };
   } catch {
     return { success: false, error: "Could not reach Cal.com API" };
   }
@@ -342,6 +372,7 @@ async function validateSync(apiKey?: string) {
   try {
     const res = await fetch("https://api.sync.so/v2/status", {
       headers: { "x-api-key": apiKey },
+      signal: AbortSignal.timeout(10000),
     });
     if (res.status === 401) return { success: false, error: "Invalid Sync API key" };
     return { success: true, account: "Sync.so" };
@@ -355,6 +386,7 @@ async function validateElevenLabs(apiKey?: string) {
   try {
     const res = await fetch("https://api.elevenlabs.io/v1/user", {
       headers: { "xi-api-key": apiKey },
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) return { success: false, error: "Invalid ElevenLabs API key" };
     const data = await res.json();
@@ -362,6 +394,12 @@ async function validateElevenLabs(apiKey?: string) {
   } catch {
     return { success: false, error: "Could not reach ElevenLabs API" };
   }
+}
+
+/** LinkedIn sheet token — no public API to validate; just store it (like Nooks). */
+async function validateLinkedInToken(apiKey?: string) {
+  if (!apiKey) return { success: false, error: "LinkedIn sheet token is required" };
+  return { success: true, account: "LinkedIn Sheet" };
 }
 
 function validateMcp(config?: Record<string, unknown>) {
