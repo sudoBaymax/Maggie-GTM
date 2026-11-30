@@ -8,6 +8,9 @@ import {
   LeadSchema,
   SendingStatusResponseSchema,
   ReceivedEmailSchema,
+  CampaignStepAnalyticsSchema,
+  AccountDailyAnalyticsSchema,
+  WarmupAnalyticsResponseSchema,
   type Campaign,
   type CampaignAnalytics,
   type Account,
@@ -17,6 +20,9 @@ import {
   type SendingStatusResponse,
   type ReceivedEmail,
   type ReplyRequest,
+  type CampaignStepAnalytics,
+  type AccountDailyAnalytics,
+  type WarmupAnalyticsResponse,
 } from "./types";
 
 /**
@@ -345,6 +351,102 @@ export async function replyToEmail(
   const result = ReceivedEmailSchema.safeParse(json);
   if (!result.success) {
     throw new InstantlyApiError(res.status, "Invalid response shape from reply endpoint");
+  }
+  return result.data;
+}
+
+/**
+ * GET /api/v2/campaigns/analytics/steps
+ * Returns per-step, per-variant stats: sent, replies, reply rate.
+ * Source: https://developer.instantly.ai/api-reference/campaign/get-campaign-steps-analytics
+ * Verified: 2026-11-30
+ */
+export async function getCampaignStepAnalytics(
+  apiKey: string,
+  opts?: { campaign_id?: string; start_date?: string; end_date?: string },
+): Promise<CampaignStepAnalytics[]> {
+  const params = new URLSearchParams();
+  if (opts?.campaign_id) params.set("campaign_id", opts.campaign_id);
+  if (opts?.start_date) params.set("start_date", opts.start_date);
+  if (opts?.end_date) params.set("end_date", opts.end_date);
+  const qs = params.toString();
+  return request(apiKey, `/campaigns/analytics/steps${qs ? `?${qs}` : ""}`, z.array(CampaignStepAnalyticsSchema));
+}
+
+/**
+ * GET /api/v2/accounts/analytics/daily
+ * Returns per-account, per-day stats: sent, bounced, replies, etc.
+ * Max date range: 31 days. Defaults to last 30 days.
+ * Source: https://developer.instantly.ai/api-reference/account/get-daily-account-analytics
+ * Verified: 2026-11-30
+ */
+export async function getAccountDailyAnalytics(
+  apiKey: string,
+  opts?: { start_date?: string; end_date?: string; emails?: string[] },
+): Promise<AccountDailyAnalytics[]> {
+  const params = new URLSearchParams();
+  if (opts?.start_date) params.set("start_date", opts.start_date);
+  if (opts?.end_date) params.set("end_date", opts.end_date);
+  if (opts?.emails) {
+    for (const email of opts.emails) {
+      params.append("emails", email);
+    }
+  }
+  const qs = params.toString();
+  return request(apiKey, `/accounts/analytics/daily${qs ? `?${qs}` : ""}`, z.array(AccountDailyAnalyticsSchema));
+}
+
+/**
+ * POST /api/v2/accounts/warmup-analytics
+ * Returns warmup stats per account (sent, received, inbox, spam, health score).
+ * Body: { emails: string[] } (1-100 items).
+ * Source: https://developer.instantly.ai/api-reference/account/get-warmup-analytics
+ * Verified: 2026-11-30
+ */
+export async function getWarmupAnalytics(
+  apiKey: string,
+  accountEmails: string[],
+): Promise<WarmupAnalyticsResponse> {
+  if (accountEmails.length === 0) {
+    return { email_date_data: {}, aggregate_data: {} };
+  }
+
+  // API accepts max 100 emails per call
+  const emails = accountEmails.slice(0, 100);
+
+  const res = await fetch(`${BASE}/accounts/warmup-analytics`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ emails }),
+    signal: AbortSignal.timeout(TIMEOUT),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    let msg = body.slice(0, 200);
+    try { const j = JSON.parse(body); if (j.message) msg = j.message; } catch { /* ignore */ }
+    throw new InstantlyApiError(res.status, msg);
+  }
+
+  const text = await res.text();
+  if (!text || text.trim() === "") {
+    return { email_date_data: {}, aggregate_data: {} };
+  }
+
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new InstantlyApiError(res.status, `Invalid JSON response: ${text.slice(0, 100)}`);
+  }
+
+  const result = WarmupAnalyticsResponseSchema.safeParse(json);
+  if (!result.success) {
+    // Return empty rather than crashing — warmup data is supplementary
+    return { email_date_data: {}, aggregate_data: {} };
   }
   return result.data;
 }

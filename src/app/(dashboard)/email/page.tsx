@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import WeeklyNotepad from "@/components/email/WeeklyNotepad";
 import InboxPanel from "@/components/email/InboxPanel";
+import AdvancedAnalytics from "@/components/email/AdvancedAnalytics";
 
 // ---------------------------------------------------------------------------
 // Types (mirrors the API responses, never imports server modules)
@@ -328,7 +329,7 @@ function DomainsPanel({
         </div>
 
         <div className="p-3 border-t border-gray-100 text-[10px] text-gray-300">
-          Per-inbox sent/bounce data requires account analytics (coming in PR #8)
+          Per-inbox sent/bounce data available in Advanced Analytics below
         </div>
       </div>
     </div>
@@ -738,13 +739,8 @@ export default function EmailPage() {
       {/* Weekly notepad */}
       <WeeklyNotepad />
 
-      {/* Placeholder for advanced analytics */}
-      <div className="text-center py-10 border border-gray-100 rounded-md bg-white">
-        <Mail className="w-6 h-6 mx-auto mb-2 text-gray-200" />
-        <p className="text-[12px] text-gray-400">
-          Advanced analytics coming in PR #8
-        </p>
-      </div>
+      {/* Advanced analytics (spec 4.6) */}
+      <AdvancedAnalytics dateRange={dateRange} />
     </div>
   );
 }
