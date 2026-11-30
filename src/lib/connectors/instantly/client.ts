@@ -86,8 +86,64 @@ async function request<T>(
   return parsed;
 }
 
+/**
+ * Paginate through an Instantly list endpoint using `next_starting_after`.
+ * Cap at maxPages to avoid runaway loops (default 10 = 1000 items).
+ */
+async function requestPaginated<T>(
+  apiKey: string,
+  basePath: string,
+  schema: z.ZodArray<z.ZodTypeAny>,
+  maxPages = 10,
+): Promise<T[]> {
+  const all: T[] = [];
+  let cursor: string | undefined;
+
+  for (let page = 0; page < maxPages; page++) {
+    const sep = basePath.includes("?") ? "&" : "?";
+    const path = cursor ? `${basePath}${sep}starting_after=${encodeURIComponent(cursor)}` : basePath;
+
+    const res = await fetch(`${BASE}${path}`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(TIMEOUT),
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      let msg = body.slice(0, 200);
+      try { const j = JSON.parse(body); if (j.message) msg = j.message; } catch {}
+      throw new InstantlyApiError(res.status, msg);
+    }
+
+    const json = await res.json() as Record<string, unknown>;
+    const items = Array.isArray(json)
+      ? json
+      : Array.isArray(json?.items) ? json.items
+      : Array.isArray(json?.data) ? json.data
+      : [json];
+
+    const result = schema.safeParse(items);
+    if (result.success) {
+      all.push(...(result.data as T[]));
+    } else {
+      const singleSchema = schema.element;
+      for (const item of items as unknown[]) {
+        const r = singleSchema.safeParse(item);
+        if (r.success) all.push(r.data as T);
+      }
+    }
+
+    // Check for next page
+    const nextCursor = json?.next_starting_after;
+    if (typeof nextCursor !== "string" || !nextCursor) break;
+    cursor = nextCursor;
+  }
+
+  return all;
+}
+
 export async function listCampaigns(apiKey: string): Promise<Campaign[]> {
-  return request(apiKey, "/campaigns?limit=100", z.array(CampaignSchema));
+  return requestPaginated(apiKey, "/campaigns?limit=100", z.array(CampaignSchema));
 }
 
 export async function getCampaignAnalytics(apiKey: string): Promise<CampaignAnalytics[]> {
@@ -95,7 +151,7 @@ export async function getCampaignAnalytics(apiKey: string): Promise<CampaignAnal
 }
 
 export async function listAccounts(apiKey: string): Promise<Account[]> {
-  return request(apiKey, "/accounts?limit=100", z.array(AccountSchema));
+  return requestPaginated(apiKey, "/accounts?limit=100", z.array(AccountSchema));
 }
 
 /**
